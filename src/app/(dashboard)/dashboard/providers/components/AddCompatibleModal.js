@@ -39,7 +39,7 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
   const initialFormData = () => ({
     name: "",
     prefix: "",
-    ...(config.hasApiType ? { apiType: "chat" } : {}),
+    ...(config.hasApiType ? { apiType: "chat", chatTurnLimit: "" } : {}),
     baseUrl: config.defaultBaseUrl,
     userAgent: "",
   });
@@ -50,6 +50,11 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
   const [checkModelId, setCheckModelId] = useState("");
   const [validating, setValidating] = useState(false);
   const [validationResult, setValidationResult] = useState(null);
+  const turnLimitInput = formData.chatTurnLimit || "";
+  const chatTurnLimit = turnLimitInput === "" ? null : Number(turnLimitInput);
+  const invalidTurnLimit = config.hasApiType && turnLimitInput !== "" && (
+    !/^\d+$/.test(turnLimitInput) || !Number.isSafeInteger(chatTurnLimit) || chatTurnLimit < 2
+  );
 
   // openai: reset baseUrl when apiType changes; anthropic: reset checks when opened
   useEffect(() => {
@@ -63,7 +68,7 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
   }, [config.hasApiType ? formData.apiType : isOpen]);
 
   const handleSubmit = async () => {
-    if (!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim()) return;
+    if (!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim() || invalidTurnLimit) return;
     setSubmitting(true);
     try {
       const res = await fetch("/api/provider-nodes", {
@@ -72,7 +77,7 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
         body: JSON.stringify({
           name: formData.name,
           prefix: formData.prefix,
-          ...(config.hasApiType ? { apiType: formData.apiType } : {}),
+          ...(config.hasApiType ? { apiType: formData.apiType, chatTurnLimit } : {}),
           baseUrl: formData.baseUrl,
           userAgent: formData.userAgent.trim() || undefined,
           type: config.type,
@@ -168,6 +173,18 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
           placeholder={config.defaultBaseUrl}
           hint={config.baseUrlHint}
         />
+        {config.hasApiType && (
+          <Input
+            id="add-compatible-chat-turn-limit"
+            label="Chat turn limit (optional)"
+            inputMode="numeric"
+            value={turnLimitInput}
+            onChange={(e) => setFormData({ ...formData, chatTurnLimit: e.target.value })}
+            aria-invalid={invalidTurnLimit}
+            error={invalidTurnLimit ? "Enter a whole number of at least 2, or leave blank." : undefined}
+            hint="Counts model replies in history before sending, not user messages. Set 85 for a provider limit of 100 to merge older turns early. Leave blank to disable."
+          />
+        )}
         <Input
           label="Custom User-Agent (optional)"
           value={formData.userAgent}
@@ -219,6 +236,7 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
               !formData.name.trim() ||
               !formData.prefix.trim() ||
               !formData.baseUrl.trim() ||
+              invalidTurnLimit ||
               submitting
             }
           >

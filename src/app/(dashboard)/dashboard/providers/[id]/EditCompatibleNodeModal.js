@@ -9,6 +9,7 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
     name: "",
     prefix: "",
     apiType: "chat",
+    chatTurnLimit: "",
     baseUrl: "https://api.openai.com/v1",
     userAgent: "",
   });
@@ -17,6 +18,10 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
   const [checkModelId, setCheckModelId] = useState("");
   const [validating, setValidating] = useState(false);
   const [validationResult, setValidationResult] = useState(null);
+  const chatTurnLimit = formData.chatTurnLimit === "" ? null : Number(formData.chatTurnLimit);
+  const invalidTurnLimit = !isAnthropic && formData.chatTurnLimit !== "" && (
+    !/^\d+$/.test(formData.chatTurnLimit) || !Number.isSafeInteger(chatTurnLimit) || chatTurnLimit < 2
+  );
 
   useEffect(() => {
     if (node) {
@@ -24,6 +29,7 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
         name: node.name || "",
         prefix: node.prefix || "",
         apiType: node.apiType || "chat",
+        chatTurnLimit: node.chatTurnLimit == null ? "" : String(node.chatTurnLimit),
         baseUrl: node.baseUrl || (isAnthropic ? "https://api.anthropic.com/v1" : "https://api.openai.com/v1"),
         userAgent: node.userAgent || "",
       });
@@ -36,7 +42,7 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
   ];
 
   const handleSubmit = async () => {
-    if (!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim()) return;
+    if (!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim() || invalidTurnLimit) return;
     setSaving(true);
     try {
       const payload = {
@@ -47,6 +53,7 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
       };
       if (!isAnthropic) {
         payload.apiType = formData.apiType;
+        payload.chatTurnLimit = chatTurnLimit;
       }
       await onSave(payload);
     } finally {
@@ -111,6 +118,18 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
           placeholder={isAnthropic ? "https://api.anthropic.com/v1" : "https://api.openai.com/v1"}
           hint={`Use the base URL (ending in /v1) for your ${isAnthropic ? "Anthropic" : "OpenAI"}-compatible API.`}
         />
+        {!isAnthropic && (
+          <Input
+            id="edit-compatible-chat-turn-limit"
+            label="Chat turn limit (optional)"
+            inputMode="numeric"
+            value={formData.chatTurnLimit}
+            onChange={(e) => setFormData({ ...formData, chatTurnLimit: e.target.value })}
+            aria-invalid={invalidTurnLimit}
+            error={invalidTurnLimit ? "Enter a whole number of at least 2, or leave blank." : undefined}
+            hint="Counts model replies in history before sending, not user messages. Set 85 for a provider limit of 100 to merge older turns early. Leave blank to disable."
+          />
+        )}
         <Input
           label="Custom User-Agent (optional)"
           value={formData.userAgent}
@@ -157,7 +176,7 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
           </Badge>
         )}
         <div className="flex gap-2">
-          <Button onClick={handleSubmit} fullWidth disabled={!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim() || saving}>
+          <Button onClick={handleSubmit} fullWidth disabled={!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim() || invalidTurnLimit || saving}>
             {saving ? "Saving..." : "Save"}
           </Button>
           <Button onClick={onClose} variant="ghost" fullWidth>
@@ -176,6 +195,7 @@ EditCompatibleNodeModal.propTypes = {
     name: PropTypes.string,
     prefix: PropTypes.string,
     apiType: PropTypes.string,
+    chatTurnLimit: PropTypes.number,
     baseUrl: PropTypes.string,
   }),
   onSave: PropTypes.func.isRequired,

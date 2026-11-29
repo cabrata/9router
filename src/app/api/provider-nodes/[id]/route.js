@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { deleteProviderConnectionsByProvider, deleteProviderNode, getProviderConnections, getProviderNodeById, updateProviderConnection, updateProviderNode } from "@/models";
+import { isChatTurnLimit } from "open-sse/services/chatTurnLimit.js";
 
 // PUT /api/provider-nodes/[id] - Update provider node
 export async function PUT(request, { params }) {
   try {
     const { id } = await params;
     const body = await request.json();
-    const { name, prefix, apiType, baseUrl, userAgent } = body;
+    const { name, prefix, apiType, baseUrl, userAgent, chatTurnLimit } = body;
     const node = await getProviderNodeById(id);
 
     if (!node) {
@@ -60,6 +61,12 @@ export async function PUT(request, { params }) {
 
     if (node.type === "openai-compatible") {
       updates.apiType = apiType;
+      if (chatTurnLimit !== undefined) {
+        if (!isChatTurnLimit(chatTurnLimit)) {
+          return NextResponse.json({ error: "Chat turn limit must be null or an integer of at least 2" }, { status: 400 });
+        }
+        updates.chatTurnLimit = chatTurnLimit;
+      }
     }
 
     const updated = await updateProviderNode(id, updates);
@@ -71,6 +78,7 @@ export async function PUT(request, { params }) {
           ...(connection.providerSpecificData || {}),
           prefix: prefix.trim(),
           apiType: node.type === "openai-compatible" ? apiType : undefined,
+          ...(node.type === "openai-compatible" ? { chatTurnLimit: updated.chatTurnLimit ?? null } : {}),
           baseUrl: sanitizedBaseUrl,
           nodeName: updated.name,
           userAgent: userAgent !== undefined ? (userAgent ? userAgent.trim() : null) : connection.providerSpecificData?.userAgent,

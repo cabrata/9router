@@ -1,3 +1,5 @@
+export const CHAT_TURN_LIMIT_KEEP_RECENT = 4;
+
 // HTTP status codes
 export const HTTP_STATUS = {
   BAD_REQUEST: 400,

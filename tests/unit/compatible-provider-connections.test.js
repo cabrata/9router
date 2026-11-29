@@ -83,6 +83,32 @@ describe("compatible provider connections API", () => {
     else process.env.DATA_DIR = originalDataDir;
   });
 
+  it("creates, updates, and clears a validated chat turn limit for all node keys", async () => {
+    const config = { type: "openai-compatible", name: "Limited", prefix: "limited", apiType: "chat", baseUrl: "https://compat.test/v1" };
+    const ctx = await setupTestContext(config);
+    cleanup = ctx.cleanup;
+    const { POST: createNode } = await import("@/app/api/provider-nodes/route.js");
+    const { PUT: updateNode } = await import("@/app/api/provider-nodes/[id]/route.js");
+    const request = (method, chatTurnLimit) => new Request("https://9router.local/api/provider-nodes", {
+      method, body: JSON.stringify({ ...config, chatTurnLimit }),
+    });
+    expect((await createNode(request("POST", "85"))).status).toBe(400);
+    const created = await createNode(request("POST", 85));
+    expect(created.status).toBe(201);
+    const { node } = await created.json();
+    expect(node.chatTurnLimit).toBe(85);
+    expect((await ctx.POST(makeRequest(node.id))).status).toBe(201);
+    const limits = async () => (await ctx.getProviderConnections({ provider: node.id })).map((connection) => connection.providerSpecificData.chatTurnLimit);
+    const update = (value) => updateNode(request("PUT", value), { params: { id: node.id } });
+    expect(await limits()).toEqual([85]);
+    expect((await update(1)).status).toBe(400);
+    expect((await update(90)).status).toBe(200);
+    expect((await update(undefined)).status).toBe(200);
+    expect(await limits()).toEqual([90]);
+    expect((await update(null)).status).toBe(200);
+    expect(await limits()).toEqual([null]);
+  });
+
   it("creates one API-key connection for an OpenAI-compatible node", async () => {
     const ctx = await setupTestContext({
       id: "openai-compatible-test",

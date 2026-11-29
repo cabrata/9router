@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { PROVIDERS, PROVIDER_OAUTH } from "../config/providers.js";
 import { ANTHROPIC_API_VERSION, OPENAI_COMPAT_BASE, ANTHROPIC_COMPAT_BASE, selectAnthropicBeta, mergeAnthropicBeta } from "../providers/shared.js";
 import { resolveOpenAICompatibleApiType } from "../services/provider.js";
+import { isChatTurnLimit, mergeChatHistory } from "../services/chatTurnLimit.js";
+import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { OAUTH_ENDPOINTS, buildKimiHeaders, NOUS_ATTRIBUTION } from "../config/appConstants.js";
 import { buildClineHeaders } from "../shared/clineAuth.js";
 import { buildKiroIdentityHeaders } from "../shared/kiroIdentity.js";
@@ -97,10 +99,23 @@ export class DefaultExecutor extends BaseExecutor {
     super(provider, PROVIDERS[provider] || PROVIDERS.openai);
   }
 
-  // Gemini 4 long decode: a gemini-format request asking for more than one hop's output
-  // re-sends the same body with the top-level continuationToken until the model finishes.
   async execute(args) {
-    const result = await super.execute(args);
+    const limit = args.credentials?.providerSpecificData?.chatTurnLimit;
+    const enabled = this.provider?.startsWith("openai-compatible-") && limit != null && isChatTurnLimit(limit);
+    const apiType = enabled ? resolveOpenAICompatibleApiType(this.provider, args.credentials) : null;
+    const merged = enabled ? mergeChatHistory(args.body, apiType, limit) : null;
+    const result = await super.execute(merged ? { ...args, body: merged } : args);
+    if (enabled && result.response?.status === HTTP_STATUS.BAD_REQUEST && !args.signal?.aborted) {
+      const error = await result.response.clone().json().catch(() => null);
+      if (error?.error?.code === "session_turn_limit_exceeded") {
+        const retryBody = mergeChatHistory(args.body, apiType, limit, true);
+        if (retryBody && JSON.stringify(retryBody) !== JSON.stringify(merged)) {
+          void result.response.body?.cancel().catch(() => {});
+          return super.execute({ ...args, body: retryBody });
+        }
+      }
+    }
+    // Gemini 4 long decode continues multi-hop output via continuationToken.
     if (this.config.format !== "gemini" || !result?.response?.ok) return result;
     if (!wantsGeminiLongDecode(this.provider, args.model, result.transformedBody?.generationConfig)) return result;
     const nextHop = async (continuationToken) =>

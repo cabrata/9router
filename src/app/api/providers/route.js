@@ -138,6 +138,7 @@ export async function POST(request) {
       providerSpecificData = {
         prefix: node.prefix,
         apiType: node.apiType,
+        chatTurnLimit: node.chatTurnLimit ?? null,
         baseUrl: node.baseUrl,
         nodeName: node.name,
         userAgent: node.userAgent || undefined,
