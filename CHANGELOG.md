@@ -1,3 +1,8 @@
+# v0.5.125 (2026-11-29)
+
+## Features
+- **OpenAI-compatible providers**: set an optional chat turn limit per provider. 9Router merges older history into one message without summarizing it and can retry once on `session_turn_limit_exceeded` when further compaction is possible.
+
 # v0.5.124 (2026-11-23)
 
 ## Features
