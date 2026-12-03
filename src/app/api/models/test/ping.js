@@ -40,7 +40,7 @@ function createSilentWavFile() {
   return new Blob([buffer], { type: "audio/wav" });
 }
 
-async function getInternalHeaders() {
+export async function getInternalHeaders() {
   let apiKey = null;
   try {
     const keys = await getApiKeys();
@@ -56,7 +56,11 @@ async function getInternalHeaders() {
   return headers;
 }
 
-export async function pingModelByKind(model, kind, baseUrl = `http://127.0.0.1:${process.env.PORT || UPDATER_CONFIG.appPort}`) {
+export function getModelTestBaseUrl() {
+  return process.env.BASE_URL?.trim().replace(/\/+$/, "") || `http://127.0.0.1:${process.env.PORT || UPDATER_CONFIG.appPort}`;
+}
+
+export async function pingModelByKind(model, kind, baseUrl = getModelTestBaseUrl()) {
   const headers = await getInternalHeaders();
   const start = Date.now();
 
@@ -65,6 +69,7 @@ export async function pingModelByKind(model, kind, baseUrl = `http://127.0.0.1:$
       method: "POST",
       headers,
       body: JSON.stringify({ model, input: "test" }),
+      redirect: "error",
       signal: AbortSignal.timeout(15000),
     });
     const latencyMs = Date.now() - start;
@@ -88,6 +93,7 @@ export async function pingModelByKind(model, kind, baseUrl = `http://127.0.0.1:$
       method: "POST",
       headers,
       body: JSON.stringify({ model, prompt: "test" }),
+      redirect: "error",
       signal: AbortSignal.timeout(15000),
     });
     const latencyMs = Date.now() - start;
@@ -117,6 +123,7 @@ export async function pingModelByKind(model, kind, baseUrl = `http://127.0.0.1:$
       method: "POST",
       headers: Object.fromEntries(Object.entries(headers).filter(([key]) => key.toLowerCase() !== "content-type")),
       body: form,
+      redirect: "error",
       signal: AbortSignal.timeout(15000),
     });
     const latencyMs = Date.now() - start;
@@ -162,6 +169,7 @@ export async function pingModelByKind(model, kind, baseUrl = `http://127.0.0.1:$
               },
             }),
       }),
+      redirect: "error",
       signal: AbortSignal.timeout(15000),
     });
     const latencyMs = Date.now() - start;
@@ -204,6 +212,7 @@ export async function pingModelByKind(model, kind, baseUrl = `http://127.0.0.1:$
       stream: false,
       messages: [{ role: "user", content: "hi" }],
     }),
+    redirect: "error",
     signal: AbortSignal.timeout(15000),
   });
   const latencyMs = Date.now() - start;
