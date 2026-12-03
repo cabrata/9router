@@ -19,17 +19,17 @@ export function generateCodeChallenge(verifier) {
 /**
  * Generate random state for CSRF protection
  */
-export function generateState() {
-  return crypto.randomBytes(32).toString("base64url");
+export function generateState(bytes = 32) {
+  return crypto.randomBytes(bytes).toString("base64url");
 }
 
 /**
  * Generate complete PKCE pair
  */
-export function generatePKCE(bytes = 32) {
+export function generatePKCE(bytes = 32, stateBytes = 32) {
   const codeVerifier = generateCodeVerifier(bytes);
   const codeChallenge = generateCodeChallenge(codeVerifier);
-  const state = generateState();
+  const state = generateState(stateBytes);
 
   return {
     codeVerifier,

@@ -36,6 +36,7 @@ import { DefaultExecutor } from "./default.js";
 import { MinimaxCodeExecutor } from "./minimax-code.js";
 import { DevinCliExecutor } from "./devin-cli.js";
 import { PerchAiExecutor } from "./perchai.js";
+import { MlaiExecutor } from "./mlai.js";
 
 const executors = {
   antigravity: new AntigravityExecutor(),
@@ -90,6 +91,7 @@ const executors = {
   brx: new BedrockExecutor("bedrock-xai"), // Alias for bedrock-xai
   perchai: new PerchAiExecutor(),
   perch: new PerchAiExecutor(), // Alias
+  mlai: new MlaiExecutor(),
 };
 
 const defaultCache = new Map();

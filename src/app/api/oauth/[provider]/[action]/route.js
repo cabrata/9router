@@ -51,6 +51,9 @@ import {
 import { detectIdeInstalled } from "@/lib/oauth/utils/ideDetect";
 import { ZED_HOSTED_CONFIG } from "@/lib/oauth/constants/oauth";
 
+const MLAI_OAUTH_COOKIE = "mlai_oauth";
+const MLAI_OAUTH_COOKIE_PATH = "/api/oauth/mlai/exchange";
+
 async function completeXaiManualCode(code, state) {
   const session = state ? getXaiSessionStatus(state) : null;
   if (!session) {
@@ -140,6 +143,15 @@ export async function GET(request, { params }) {
         try { const p = new URL(redirectUri).port; if (p) meta.nativeAppPort = p; } catch { /* ignore */ }
       }
       const authData = await generateAuthData(provider, redirectUri, Object.keys(meta).length ? meta : undefined);
+      if (provider === "mlai") {
+        const { codeVerifier, ...publicData } = authData;
+        const response = NextResponse.json(publicData, { headers: { "Cache-Control": "no-store" } });
+        response.cookies.set(MLAI_OAUTH_COOKIE, `${authData.state}.${codeVerifier}`, {
+          path: MLAI_OAUTH_COOKIE_PATH, httpOnly: true, sameSite: "strict",
+          secure: request.nextUrl.protocol === "https:", maxAge: 180,
+        });
+        return response;
+      }
       return NextResponse.json(authData);
     }
 
@@ -393,7 +405,15 @@ export async function POST(request, { params }) {
     }
 
     if (action === "exchange") {
-      const { code, redirectUri, codeVerifier, state, meta, systemId } = body;
+      const { code, redirectUri, state, meta, systemId } = body;
+      let { codeVerifier } = body;
+      if (provider === "mlai") {
+        const [expectedState, verifier] = (request.cookies.get(MLAI_OAUTH_COOKIE)?.value || "").split(".");
+        if (!state || !verifier || state !== expectedState) {
+          return NextResponse.json({ error: "ML.AI login expired or does not match this browser. Start again." }, { status: 400 });
+        }
+        codeVerifier = verifier;
+      }
 
       // Xiaomi MiMo: no token exchange needed — the callback already decrypted the sk.
       // Just read the session result and create the connection.
@@ -594,7 +614,7 @@ export async function POST(request, { params }) {
         testStatus: "active",
       });
 
-      return NextResponse.json({ 
+      const response = NextResponse.json({
         success: true, 
         connection: {
           id: connection.id,
@@ -603,6 +623,8 @@ export async function POST(request, { params }) {
           displayName: connection.displayName,
         }
       });
+      if (provider === "mlai") response.cookies.set(MLAI_OAUTH_COOKIE, "", { path: MLAI_OAUTH_COOKIE_PATH, maxAge: 0 });
+      return response;
     }
 
     if (action === "poll") {

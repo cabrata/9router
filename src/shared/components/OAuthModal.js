@@ -239,6 +239,9 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
   const exchangeTokens = useCallback(async (code, state) => {
     if (!authData) return;
     try {
+      if (provider === "mlai" && state !== authData.state) {
+        throw new Error("ML.AI callback does not match this login. Use the latest sign-in link.");
+      }
       const res = await fetch(`/api/oauth/${provider}/exchange`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -531,6 +534,9 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         redirectUri = "http://localhost:1455/auth/callback";
       } else if (provider === "xai") {
         redirectUri = "http://127.0.0.1:56121/callback";
+      } else if (provider === "mlai") {
+        const callbackPort = isLocalhost && window.location.port ? appPort : "20127";
+        redirectUri = `http://127.0.0.1:${callbackPort}/callback`;
       } else {
         redirectUri = `http://localhost:${appPort}/callback`;
       }
@@ -621,7 +627,8 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         if (!popupRef.current) {
           setStep("input");
         }
-      } else if (!isLocalhost || provider === "codex" || provider === "xai") {
+      } else if (!isLocalhost || provider === "codex" || provider === "xai" ||
+          (provider === "mlai" && window.location.origin !== new URL(redirectUri).origin)) {
         // Non-localhost or proxy failed: manual input mode
         setStep("input");
         window.open(data.authUrl, "_blank");
@@ -748,6 +755,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
       if (callbackProcessedRef.current) return; // Already processed
 
       const { code, token, state, error: callbackError, errorDescription } = data;
+      if (provider === "mlai" && state !== authData.state) return;
 
       if (callbackError) {
         callbackProcessedRef.current = true;
@@ -767,7 +775,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
       // Allow messages from same origin or localhost (any port)
       const isLocalhost = event.origin.includes("localhost") || event.origin.includes("127.0.0.1");
       const isSameOrigin = event.origin === window.location.origin;
-      if (!isLocalhost && !isSameOrigin) return;
+      if (provider === "mlai" ? !isSameOrigin : !isLocalhost && !isSameOrigin) return;
       
       if (event.data?.type === "oauth_callback") {
         handleCallback(event.data.data);
@@ -817,7 +825,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
       window.removeEventListener("storage", handleStorage);
       if (channel) channel.close();
     };
-  }, [authData, exchangeTokens]);
+  }, [authData, exchangeTokens, provider]);
 
   const handleImportCliSession = useCallback(async () => {
     try {
@@ -937,11 +945,13 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
   const isKimchiProvider = provider === "kimchi";
   const deviceLoginUrl = deviceData?.verification_uri_complete || deviceData?.verification_uri || "";
   const modalTitle = isXaiProvider ? "Connect Grok Build OAuth" : `Connect ${providerInfo.name}`;
-  const manualPlaceholder = isXaiProvider
-    ? "http://127.0.0.1:56121/callback?code=... or copied code"
-    : isKimchiProvider
-      ? `${placeholderUrl.replace("code=...", "token=...")} or copied token`
-      : placeholderUrl;
+  const manualPlaceholder = provider === "mlai" && authData?.redirectUri
+    ? `${authData.redirectUri}?code=...`
+    : isXaiProvider
+      ? "http://127.0.0.1:56121/callback?code=... or copied code"
+      : isKimchiProvider
+        ? `${placeholderUrl.replace("code=...", "token=...")} or copied token`
+        : placeholderUrl;
 
   return (
     <Modal isOpen={isOpen} title={modalTitle} onClose={handleClose} size="lg">
@@ -1129,6 +1139,8 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
                 <p className="text-xs text-text-muted mb-2">
                   {provider === "xai"
                     ? "If xAI shows a code instead of redirecting, paste that code here."
+                    : provider === "mlai"
+                      ? "Copy the full callback URL, even if the browser says it cannot connect to 127.0.0.1."
                     : isKimchiProvider
                       ? "After authorization, copy the full callback URL or token from your browser."
                     : "After authorization, copy the full URL from your browser."}

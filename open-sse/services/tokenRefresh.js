@@ -1,4 +1,5 @@
 import { PROVIDERS } from "../config/providers.js";
+import { renewMlaiToken } from "./mlai.js";
 import { OAUTH_ENDPOINTS, REFRESH_LEAD_MS } from "../config/appConstants.js";
 import {
   refreshXaiToken,
@@ -164,11 +165,13 @@ const REFRESH_HANDLERS = {
   "minimax-code": (c, log) => refreshMiniMaxCodeToken("minimax-code", c.refreshToken, log),
   "minimax-code-global": (c, log) => refreshMiniMaxCodeToken("minimax-code-global", c.refreshToken, log),
   nous: (c, log) => refreshNousToken(c.refreshToken, log),
+  mlai: renewMlaiToken,
   vertex: vertexRefreshHandler,
   "vertex-partner": vertexRefreshHandler
 };
 
 export async function getAccessToken(provider, credentials, log) {
+  if (provider === "mlai") return renewMlaiToken(credentials, log);
   if (!credentials || !credentials.refreshToken || typeof credentials.refreshToken !== "string") {
     log?.warn?.("TOKEN_REFRESH", `No valid refresh token available for provider: ${provider}`);
     return null;
@@ -189,6 +192,7 @@ async function _getAccessTokenInternal(provider, credentials, log) {
 }
 
 export async function refreshTokenByProvider(provider, credentials, log) {
+  if (provider === "mlai") return REFRESH_HANDLERS.mlai(credentials, log);
   if (!credentials.refreshToken) return null;
   const handler = REFRESH_HANDLERS[provider];
   return handler ? handler(credentials, log) : refreshAccessToken(provider, credentials.refreshToken, credentials, log);

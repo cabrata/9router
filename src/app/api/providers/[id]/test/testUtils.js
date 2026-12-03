@@ -35,6 +35,16 @@ import { hasWebIdentityProbe, fetchWebIdentity } from "open-sse/services/webIden
 
 // OAuth provider test endpoints
 const OAUTH_TEST_CONFIG = {
+  mlai: {
+    url: PROVIDERS.mlai.tokenUrl,
+    method: "POST",
+    authHeader: "Authorization",
+    authPrefix: "Bearer ",
+    extraHeaders: { ...PROVIDERS.mlai.headers, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ action: "identity" }),
+    refreshable: true,
+    redirect: "error",
+  },
   claude: { checkExpiry: true, refreshable: true },
   codex: {
     url: "https://chatgpt.com/backend-api/codex/responses",
@@ -293,6 +303,7 @@ async function probeCloudCodeAssistAccess(connection, accessToken, effectiveProx
 
 async function refreshOAuthToken(connection) {
   const provider = connection.provider;
+  if (provider === "mlai") return refreshProviderCredentials(provider, connection, console);
   const refreshToken = connection.refreshToken;
   if (!refreshToken) return null;
 
@@ -410,13 +421,13 @@ async function testOAuthConnection(connection, effectiveProxy = null) {
   let newTokens = null;
 
   const tokenExpired = isTokenExpired(connection);
-  if (config.refreshable && tokenExpired && connection.refreshToken) {
+  if (config.refreshable && tokenExpired && (connection.refreshToken || connection.provider === "mlai")) {
     const tokens = await refreshOAuthToken(connection);
     if (tokens) {
       accessToken = config.useApiKey ? (tokens.apiKey || tokens.accessToken) : tokens.accessToken;
       refreshed = true;
       newTokens = tokens;
-    } else {
+    } else if (connection.provider !== "mlai") {
       return { valid: false, error: "Token expired and refresh failed", refreshed: false };
     }
   }
@@ -474,7 +485,7 @@ async function testOAuthConnection(connection, effectiveProxy = null) {
     const headers = config.noAuth
       ? { ...config.extraHeaders }
       : { [config.authHeader]: `${config.authPrefix}${accessToken}`, ...config.extraHeaders };
-    const fetchOpts = { method: config.method, headers };
+    const fetchOpts = { method: config.method, headers, redirect: config.redirect };
     if (config.body) fetchOpts.body = config.body;
     const res = await fetchWithConnectionProxy(testUrl, fetchOpts, effectiveProxy);
     const bodyText = !res.ok ? await res.text().catch(() => "") : "";

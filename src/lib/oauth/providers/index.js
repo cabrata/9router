@@ -33,6 +33,7 @@ import minimaxCode from "./minimax-code.js";
 import minimaxCodeGlobal from "./minimax-code-global.js";
 import nous from "./nous.js";
 import perchai from "./perchai.js";
+import mlai from "./mlai.js";
 
 // Provider configurations
 const PROVIDERS = {
@@ -65,6 +66,7 @@ const PROVIDERS = {
   "minimax-code-global": minimaxCodeGlobal,
   nous,
   perchai,
+  mlai,
 };
 
 export { PROVIDERS };
@@ -101,7 +103,7 @@ export async function generateAuthData(providerName, redirectUri, meta) {
   const config = provider.prepareConfig
     ? await provider.prepareConfig(provider.config, meta || {})
     : provider.config;
-  const { codeVerifier: pkceVerifier, codeChallenge, state: pkceState } = generatePKCE(provider.pkceVerifierBytes);
+  const { codeVerifier: pkceVerifier, codeChallenge, state: pkceState } = generatePKCE(provider.pkceVerifierBytes, provider.stateBytes);
   // Trae uses loginTraceID (set by prepareConfig) as the callback matcher, not PKCE state.
   const state = config.loginTraceID || pkceState;
   // Zed: codeVerifier carries the encoded RSA private key (from prepareConfig), not a PKCE verifier.
