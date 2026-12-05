@@ -1006,7 +1006,17 @@ function isCommandCodeTextOnly(model) {
   }
   return false;
 }
-export function getCapabilitiesForModel(provider, model, catalogProvider = provider) {
+/**
+ * Providers whose upstream refuses every non-text input modality, whatever the
+ * model id says. FreePI answers 403 `image_input_not_allowed` for image/PDF/video
+ * parts on every account, has no VL model in `/client-version`, and silently drops
+ * images on the models it does serve. The registry sets `passthroughModels`, so a
+ * per-model table would miss dynamically discovered ids and keep advertising a
+ * modality that is stripped upstream. Clamp the provider instead.
+ */
+const TEXT_ONLY_INPUT_PROVIDERS = new Set(["freepi"]);
+
+function resolveCapabilities(provider, model, catalogProvider = provider) {
   if (!model) return { ...DEFAULT_CAPABILITIES };
 
   // Canonical exact lookup strips vendor prefix: "anthropic/claude-opus-4.7" -> "claude-opus-4.7".
@@ -1056,6 +1066,14 @@ export function getCapabilitiesForModel(provider, model, catalogProvider = provi
 
   // 4. Floor
   return refine(null, catalogProvider, model);
+}
+
+export function getCapabilitiesForModel(provider, model, catalogProvider = provider) {
+  const caps = resolveCapabilities(provider, model, catalogProvider);
+  const effectiveProvider = provider || (model?.includes("/") ? model.split("/")[0] : null);
+  if (!effectiveProvider || !TEXT_ONLY_INPUT_PROVIDERS.has(effectiveProvider)) return caps;
+  if (!caps.vision && !caps.pdf && !caps.videoInput) return caps;
+  return { ...caps, vision: false, pdf: false, videoInput: false };
 }
 
 // Gemini 4 (Hydrogen/Carbon/Argon) drops sampling params and requires functionResponse-last merged user turns.

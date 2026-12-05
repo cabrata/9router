@@ -37,6 +37,7 @@ import { MinimaxCodeExecutor } from "./minimax-code.js";
 import { DevinCliExecutor } from "./devin-cli.js";
 import { PerchAiExecutor } from "./perchai.js";
 import { MlaiExecutor } from "./mlai.js";
+import { FreepiExecutor } from "./freepi.js";
 
 const executors = {
   antigravity: new AntigravityExecutor(),
@@ -92,6 +93,7 @@ const executors = {
   perchai: new PerchAiExecutor(),
   perch: new PerchAiExecutor(), // Alias
   mlai: new MlaiExecutor(),
+  freepi: new FreepiExecutor(),
 };
 
 const defaultCache = new Map();

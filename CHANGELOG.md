@@ -6,6 +6,7 @@
 - **OpenCode Go**: register `jev-1.14` as a System One model and route `/v1/systemone` through the Go lane.
 
 ## Fixes
+- **FreePI**: advertise text-only input capabilities, return a clear 400 when upstream rejects images, and let combos fall through to a vision-capable provider.
 - **Claude**: keep one device and account uuid per connection — the uuid read from the OAuth profile, cached 12 hours — so a token refresh no longer looks like a new machine, and UA, entrypoint and billing stay identical.
 - **Claude**: add the Claude Code identity line for other clients, keep native tool names unsuffixed, and close empty tool calls with `"{}"`.
 - **Claude**: drop what Anthropic 400s on — forced `tool_choice` with thinking, `top_k`, invalid `top_p` — falling back to `auto` where thinking cannot be disabled.
