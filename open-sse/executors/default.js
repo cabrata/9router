@@ -61,6 +61,8 @@ const HEADER_HOOKS = {
   },
   // Stable device_id from OAuth connection (CLIProxyAPI KimiTokenStorage.DeviceID)
   kimiHeaders: (h, c) => Object.assign(h, buildKimiHeaders(c?.providerSpecificData?.deviceId)),
+  // FreePI: echo the per-connection session id the CLI sends as x-session-id.
+  freepiHeaders: (h, c) => { h["x-session-id"] = c?.providerSpecificData?.sessionId || randomUUID(); },
   // MiniMax Code (mcode): the placeholder x-api-key rides every request next
   // to the Bearer token, plus per-request session/timezone headers. Static
   // teammates (User-Agent, X-Mavis-Agent-Id) live in the registry transport.

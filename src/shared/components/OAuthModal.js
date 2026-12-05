@@ -461,6 +461,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         "grok-cli",
         "muse",
         "glm",
+        "freepi",
         "minimax-code",
         "minimax-code-global",
         "nous",
@@ -508,6 +509,8 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
           ? { _kimiDeviceId: data._kimiDeviceId }
           : provider === "glm"
           ? { _zcodePollToken: data._zcodePollToken }
+          : provider === "freepi"
+          ? { _freepiPollSecret: data._freepiPollSecret }
           : (provider === "minimax-code" || provider === "minimax-code-global")
           ? { _minimaxPollByUser: data._minimaxPollByUser }
           : null;

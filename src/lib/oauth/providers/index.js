@@ -34,6 +34,7 @@ import minimaxCodeGlobal from "./minimax-code-global.js";
 import nous from "./nous.js";
 import perchai from "./perchai.js";
 import mlai from "./mlai.js";
+import freepi from "./freepi.js";
 
 // Provider configurations
 const PROVIDERS = {
@@ -67,6 +68,7 @@ const PROVIDERS = {
   nous,
   perchai,
   mlai,
+  freepi,
 };
 
 export { PROVIDERS };

@@ -45,6 +45,15 @@ const OAUTH_TEST_CONFIG = {
     refreshable: true,
     redirect: "error",
   },
+  freepi: {
+    url: "https://api.freepi.ai/me",
+    method: "GET",
+    authHeader: "Authorization",
+    authPrefix: "Bearer ",
+    extraHeaders: { ...PROVIDERS.freepi.headers, Accept: "application/json" },
+    // No refresh grant: an expired FreePI token means signing in again.
+    refreshable: false,
+  },
   claude: { checkExpiry: true, refreshable: true },
   codex: {
     url: "https://chatgpt.com/backend-api/codex/responses",

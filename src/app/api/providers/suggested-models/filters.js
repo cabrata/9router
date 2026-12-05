@@ -57,4 +57,13 @@ export const FILTERS = {
       .sort((a, b) => String(a.id).localeCompare(String(b.id))),
 
   "nous-free": normalizeNousFreeModels,
+
+  // FreePI (freepi.ai) /client-version → { models: [{ id, display_name, free, access, section }] }.
+  // The route already unwraps the `models` array; keep the fallback for direct calls.
+  "freepi": (raw) => {
+    const list = Array.isArray(raw) ? raw : Array.isArray(raw?.models) ? raw.models : [];
+    return list
+      .filter((m) => m && typeof m.id === "string" && m.free === true)
+      .map((m) => ({ id: m.id, name: m.display_name || m.name || m.id }));
+  },
 };
