@@ -10,43 +10,43 @@ vi.mock("open-sse/utils/proxyFetch.js", async (importOriginal) => ({
 
 afterEach(() => vi.resetAllMocks());
 
-test("FreePI device flow records consent and polls using the CLI endpoints", async () => {
+const CONNECT_URL = "https://freepi.ai/connect#t=link-token";
+
+test("FreePI connect flow uses the browser link (GitHub, Google, or email)", async () => {
   proxyAwareFetch
     .mockResolvedValueOnce(Response.json({
       session_id: "11111111-1111-4111-8111-111111111111",
-      user_code: "ABCD-1234",
-      verification_uri: "https://github.com/login/device",
-      interval: 5,
-      expires_in: 900,
       poll_secret: "poll_secret",
+      confirm_code: "ABCD-1234",
+      connect_url: CONNECT_URL,
+      interval: 2,
+      expires_in: 1800,
     }))
-    .mockResolvedValueOnce(Response.json({ ok: true }))
     .mockResolvedValueOnce(Response.json({ token: "freepi-test-token" }));
 
   const device = await freepi.requestDeviceCode(freepi.config);
   expect(device).toMatchObject({
     device_code: "11111111-1111-4111-8111-111111111111",
     user_code: "ABCD-1234",
-    verification_uri: "https://github.com/login/device",
-    interval: 5,
-    expires_in: 900,
+    verification_uri: CONNECT_URL,
+    interval: 2,
+    expires_in: 1800,
     _freepiPollSecret: "poll_secret",
   });
-  const consentReq = JSON.parse(proxyAwareFetch.mock.calls[1][1].body);
-  expect(proxyAwareFetch.mock.calls[0][0]).toBe(`${FREEPI_API_BASE}/auth/github/device`);
+  expect(proxyAwareFetch.mock.calls[0][0]).toBe(`${FREEPI_API_BASE}/auth/connect/start`);
   expect(proxyAwareFetch.mock.calls[0][1].redirect).toBe("error");
-  expect(consentReq).toEqual({ session_id: device.device_code, consent_version: FREEPI_CONSENT_VERSION });
+  expect(JSON.parse(proxyAwareFetch.mock.calls[0][1].body)).toEqual({ consent_version: FREEPI_CONSENT_VERSION });
 
   const result = await freepi.pollToken(freepi.config, device.device_code, null, { _freepiPollSecret: "poll_secret" });
   expect(result).toEqual({ ok: true, data: { access_token: "freepi-test-token" } });
-  expect(proxyAwareFetch.mock.calls[2][0]).toBe(`${FREEPI_API_BASE}/auth/token`);
-  expect(JSON.parse(proxyAwareFetch.mock.calls[2][1].body)).toMatchObject({
+  expect(proxyAwareFetch.mock.calls[1][0]).toBe(`${FREEPI_API_BASE}/auth/connect/poll`);
+  expect(JSON.parse(proxyAwareFetch.mock.calls[1][1].body)).toMatchObject({
     session_id: device.device_code,
     poll_secret: "poll_secret",
   });
 });
 
-test("FreePI reports pending, denied, and expired device sessions distinctly", async () => {
+test("FreePI reports pending, denied, and expired connect sessions distinctly", async () => {
   proxyAwareFetch.mockResolvedValueOnce(Response.json({ status: "pending" }));
   expect(await freepi.pollToken(freepi.config, "session", null, {})).toMatchObject({ data: { error: "authorization_pending" } });
 

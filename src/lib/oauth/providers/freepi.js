@@ -7,50 +7,43 @@ import {
   freepiRequest,
 } from "open-sse/services/freepi.js";
 
-// FreePI sign-in mirrors `npx -y free-pi-cli`: show a GitHub device code, record
-// consent on the session, then poll /auth/token until a bearer JWT is issued.
+// FreePI sign-in mirrors the default `npx -y free-pi-cli` flow: mint a connect
+// link, show the confirm code, then poll /auth/connect/poll until a bearer JWT is
+// issued. The link opens freepi.ai where GitHub, Google, or email all work.
 // The JWT is long-lived and has no refresh grant, so an expired token means
 // running the login again.
 const freepi = {
   config: PROVIDER_OAUTH.freepi,
+  // The router framework calls this poll-based flow "device_code"; FreePI's
+  // connect flow has the same shape (show link/code → poll → token).
   flowType: "device_code",
   requestDeviceCode: async (config) => {
     const res = await freepiRequest(
-      "/auth/github/device",
-      { poll_secret: true },
+      "/auth/connect/start",
+      { consent_version: FREEPI_CONSENT_VERSION },
       { signal: AbortSignal.timeout(20000) },
     );
     if (!res.ok) {
-      throw new Error(`FreePI device code request failed (HTTP ${res.status})`);
+      throw new Error(`FreePI connect start failed (HTTP ${res.status})`);
     }
     const data = await res.json();
-    if (!data?.session_id || !data?.verification_uri) {
-      throw new Error("FreePI device code response is missing session_id/verification_uri");
-    }
-
-    // The CLI records consent before polling; without it /auth/token answers consent_required.
-    const consent = await freepiRequest(
-      "/auth/consent",
-      { session_id: data.session_id, consent_version: FREEPI_CONSENT_VERSION },
-      { signal: AbortSignal.timeout(20000) },
-    );
-    if (!consent.ok) {
-      throw new Error(`FreePI consent failed (HTTP ${consent.status})`);
+    if (!data?.session_id || !data?.connect_url) {
+      throw new Error("FreePI connect response is missing session_id/connect_url");
     }
 
     return {
       device_code: data.session_id,
-      user_code: data.user_code,
-      verification_uri: data.verification_uri_complete || data.verification_uri,
+      user_code: data.confirm_code,
+      verification_uri: data.connect_url,
       interval: data.interval || 5,
-      expires_in: data.expires_in || 900,
+      expires_in: data.expires_in || 1800,
       // Threaded back to pollToken through the modal's extraData.
       _freepiPollSecret: data.poll_secret,
     };
   },
   pollToken: async (config, deviceCode, _codeVerifier, extraData) => {
     const res = await freepiRequest(
-      "/auth/token",
+      "/auth/connect/poll",
       {
         session_id: deviceCode,
         ...(extraData?._freepiPollSecret ? { poll_secret: extraData._freepiPollSecret } : {}),
