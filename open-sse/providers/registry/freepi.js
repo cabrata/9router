@@ -1,8 +1,5 @@
-// FreePI (freepi.ai) — free coding-agent backend used by `npx -y free-pi-cli`.
-// OpenAI-compatible chat; auth is a long-lived bearer JWT from the CLI's GitHub
-// device flow (no refresh grant — re-login when it expires). The static headers
-// mirror the CLI fingerprint; x-session-id is added per request (freepiHeaders hook).
-import { FREEPI_API_BASE, FREEPI_CLI_VERSION } from "../../services/freepi.js";
+const FREEPI_API_BASE = "https://api.freepi.ai";
+const FREEPI_CLI_VERSION = "0.6.30";
 
 const freepiProvider = {
   id: "freepi",
