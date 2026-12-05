@@ -5,15 +5,14 @@
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 
 export const FREEPI_API_BASE = "https://api.freepi.ai";
-// Version the CLI reports in x-client-version; keep in step with the shipped CLI.
-export const FREEPI_CLI_VERSION = "0.6.30";
+// Identify the actual gateway client; do not claim to be the free-pi CLI.
+export const FREEPI_CLIENT_VERSION = "9router/0.5.125";
 // Terms-acceptance version the CLI submits before polling (free-pi-cli consent.ts).
 export const FREEPI_CONSENT_VERSION = "4";
 
-// Static client fingerprint sent on every request so the backend sees 9Router the
-// same way it sees the official CLI. x-session-id is added per request (freepiHeaders hook).
+// x-session-id is added per connection (freepiHeaders hook).
 export const FREEPI_HEADERS = {
-  "x-client-version": FREEPI_CLI_VERSION,
+  "x-client-version": FREEPI_CLIENT_VERSION,
   "x-ad-context": "none",
 };
 

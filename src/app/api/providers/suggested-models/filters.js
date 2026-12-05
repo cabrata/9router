@@ -63,7 +63,7 @@ export const FILTERS = {
   "freepi": (raw) => {
     const list = Array.isArray(raw) ? raw : Array.isArray(raw?.models) ? raw.models : [];
     return list
-      .filter((m) => m && typeof m.id === "string" && m.free === true)
+      .filter((m) => m && typeof m.id === "string" && m.access !== "premium_only" && m.unavailable !== true)
       .map((m) => ({ id: m.id, name: m.display_name || m.name || m.id }));
   },
 };

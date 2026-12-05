@@ -1,5 +1,5 @@
 const FREEPI_API_BASE = "https://api.freepi.ai";
-const FREEPI_CLI_VERSION = "0.6.30";
+const FREEPI_CLIENT_VERSION = "9router/0.5.125";
 
 const freepiProvider = {
   id: "freepi",
@@ -26,7 +26,7 @@ const freepiProvider = {
     baseUrl: `${FREEPI_API_BASE}/v1/chat/completions`,
     format: "openai",
     headers: {
-      "x-client-version": FREEPI_CLI_VERSION,
+      "x-client-version": FREEPI_CLIENT_VERSION,
       "x-ad-context": "none",
     },
     auth: {
