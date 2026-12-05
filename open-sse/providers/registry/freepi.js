@@ -1,6 +1,3 @@
-const FREEPI_API_BASE = "https://api.freepi.ai";
-const FREEPI_CLIENT_VERSION = "9router/0.5.125";
-
 const freepiProvider = {
   id: "freepi",
   alias: "freepi",
@@ -23,10 +20,9 @@ const freepiProvider = {
     },
   },
   transport: {
-    baseUrl: `${FREEPI_API_BASE}/v1/chat/completions`,
+    baseUrl: "https://api.freepi.ai/v1/chat/completions",
     format: "openai",
     headers: {
-      "x-client-version": FREEPI_CLIENT_VERSION,
       "x-ad-context": "none",
     },
     auth: {
@@ -35,11 +31,11 @@ const freepiProvider = {
       scheme: "bearer",
       hooks: ["freepiHeaders"],
     },
-    validateUrl: `${FREEPI_API_BASE}/me`,
+    validateUrl: "https://api.freepi.ai/me",
   },
   oauth: {
-    deviceCodeUrl: `${FREEPI_API_BASE}/auth/github/device`,
-    tokenUrl: `${FREEPI_API_BASE}/auth/token`,
+    deviceCodeUrl: "https://api.freepi.ai/auth/github/device",
+    tokenUrl: "https://api.freepi.ai/auth/token",
   },
   models: [
     { id: "particle", name: "Particle-1 (FreePI)", contextLength: 420000 },
@@ -52,7 +48,7 @@ const freepiProvider = {
     { id: "qwen3.7-flash", name: "Qwen 3.7 Flash (FreePI)", contextLength: 185000 },
     { id: "solar-mini-4", name: "Solar Mini 4 (FreePI)", contextLength: 420000 },
   ],
-  modelsFetcher: { url: `${FREEPI_API_BASE}/client-version`, type: "freepi" },
+  modelsFetcher: { url: "https://api.freepi.ai/client-version", type: "freepi" },
   passthroughModels: true,
 };
 
