@@ -155,6 +155,7 @@ import p158 from "./deeprelay.js";
 import p159 from "./qwencloud.js";
 import p160 from "./mlai.js";
 import p161 from "./freepi.js";
+import p162 from "./desearch.js";
 export default [
   p0,
   p1,
@@ -310,4 +311,5 @@ export default [
   p159,
   p160,
   p161,
+  p162,
 ];
