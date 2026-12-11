@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+
+// Run against a local test instance: TEST_PASSWORD=... node scripts/check-usage-ui.mjs
+const baseURL = process.env.TEST_URL || "http://127.0.0.1:20139";
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", args: ["--no-sandbox"] });
+try {
+  const page = await browser.newPage({ baseURL, viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce", locale: "en-US" });
+  page.setDefaultTimeout(30_000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const login = await page.request.post("/api/auth/login", { data: { password: process.env.TEST_PASSWORD } });
+  assert.equal(login.status(), 200, "test instance login");
+
+  const recent = [{ provider: "openai", model: "example-model", timestamp: "2026-01-01T10:15:00Z", promptTokens: 42, completionTokens: 4, status: "ok" }];
+  let failStats = false;
+  const group = (model) => ({ rawModel: model, provider: "openai", requests: 1, promptTokens: 42, completionTokens: 4, cost: 0.1 });
+  const breakdown = (period) => ({ byModel: { example: group(`${period}-only-model`) }, byProvider: {}, pending: {} });
+  await page.route("**/api/providers", (route) => route.fulfill({ json: { connections: ["openai", "anthropic", "gemini"].map((provider) => ({ provider, isActive: true })) } }));
+  await page.route("**/api/provider-nodes", (route) => route.fulfill({ json: { nodes: [] } }));
+  await page.route("**/api/usage/stats?*", (route) => {
+    const period = new URL(route.request().url()).searchParams.get("period");
+    return route.fulfill({ status: failStats ? 500 : 200, json: { ...breakdown(period), totalRequests: 1, recentRequests: recent } });
+  });
+  await page.route("**/api/usage/stream?*", (route) => {
+    const period = new URL(route.request().url()).searchParams.get("period");
+    const payload = { type: "stats", period, stats: breakdown("all"), activeRequests: [{ provider: "ANTHROPIC" }], recentRequests: recent, errorProvider: "GEMINI", summary: { totalRequests: 1 } };
+    return route.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify(payload)}\n\n` });
+  });
+  await page.route("**/api/usage/chart?*", (route) => route.fulfill({ json: [
+    { label: "10:00", tokens: 20, requests: 1, cost: 0.012 },
+    { label: "11:00", tokens: 46, requests: 2, cost: 0.034 },
+  ] }));
+
+  await page.goto("/dashboard/usage");
+  const routes = page.getByRole("region", { name: "Provider routes" });
+  await routes.getByText("1 active / 4 routes").waitFor();
+  for (const status of ["Active", "Error", "Last used", "Idle"]) await routes.getByText(status, { exact: true }).waitFor();
+  assert.equal(await routes.locator("animateMotion, filter, .react-flow").count(), 0);
+  await page.getByRole("table").filter({ hasText: "today-only-model" }).waitFor();
+  await page.getByLabel("Period", { exact: true }).selectOption("7d");
+  await page.getByRole("table").filter({ hasText: "7d-only-model" }).waitFor();
+  assert.equal(await page.getByRole("table").filter({ hasText: "all-only-model" }).count(), 0);
+
+  const trend = page.getByRole("group", { name: "Usage trend metric" });
+  for (const name of ["Requests", "Cost", "Tokens"]) {
+    const button = trend.getByRole("button", { name, exact: true });
+    await button.click();
+    assert.equal(await button.getAttribute("aria-pressed"), "true");
+  }
+  await page.getByRole("group", { name: "Usage table metric" }).getByRole("button", { name: "Tokens" }).click();
+  await page.getByLabel("Group usage by").selectOption("endpoint");
+  await page.getByText("No endpoint usage recorded yet.").waitFor();
+  failStats = true;
+  await page.getByLabel("Period", { exact: true }).selectOption("30d");
+  await page.getByRole("alert").filter({ hasText: "Could not load usage statistics" }).waitFor();
+  failStats = false;
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await routes.getByText("1 active / 4 routes").waitFor();
+
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.waitForURL("**/dashboard/usage?tab=details");
+  await page.getByLabel("Start Date").fill("2026-01-01T10:00");
+  await page.getByRole("button", { name: "Clear Filters" }).click();
+  assert.equal(await page.getByLabel("Start Date").inputValue(), "");
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await routes.getByText("1 active / 4 routes").waitFor();
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    for (const region of [routes, page.locator("main .lg-scroll-region")]) {
+      const overflow = await region.evaluate((el) => {
+        if (el.scrollWidth <= el.clientWidth + 1) return [];
+        const right = el.getBoundingClientRect().right;
+        return [el.className, ...[...el.querySelectorAll("*")].filter((node) => node.getBoundingClientRect().right > right + 1 && !node.closest('.overflow-x-auto')).slice(0, 10).map((node) => `${node.tagName} ${node.getAttribute('class')}`)];
+      });
+      assert.deepEqual(overflow, [], `horizontal overflow at ${width}px`);
+    }
+  }
+  const trigger = page.getByRole("button", { name: "Open navigation" });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const drawer = page.getByRole("dialog", { name: "Navigation" });
+  await drawer.waitFor();
+  await page.keyboard.press("Shift+Tab");
+  assert.ok(await drawer.evaluate((el) => el.contains(document.activeElement)));
+  await page.keyboard.press("Escape");
+  assert.ok(await trigger.evaluate((el) => el === document.activeElement));
+  for (const mode of ["dark", "light"]) {
+    const toggle = page.getByRole("button", { name: `Switch to ${mode} mode` });
+    await toggle.click();
+    assert.equal(await page.locator("html").evaluate((el) => el.classList.contains("dark")), mode === "dark");
+    assert.ok(await routes.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  }
+  assert.deepEqual(errors, []);
+  console.log("Usage UI: live route statuses, period isolation, retry, metrics, view tabs, 320–1440px, drawer keyboard and both themes passed.");
+} finally {
+  await browser.close();
+}

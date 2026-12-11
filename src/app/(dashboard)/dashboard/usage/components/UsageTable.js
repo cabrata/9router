@@ -178,8 +178,8 @@ export default function UsageTable({
           <h3 className="font-semibold">{title}</h3>
         </div>
       ) : null}
-      <div className="overflow-x-auto">
-        <table className="w-full table-fixed text-left text-sm tabular-nums [&_td]:truncate [&_th]:overflow-hidden">
+      <div role="region" aria-label="Usage breakdown table" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+        <table className="w-full min-w-[44rem] table-fixed text-left text-sm tabular-nums [&_td]:truncate [&_th]:overflow-hidden">
           <colgroup>
             {colWidths.map((width, index) => (
               <col key={index} style={{ width: `${width}%` }} />
