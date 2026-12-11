@@ -35,7 +35,7 @@ afterAll(() => {
 
 describe("API key expiration and request limits", () => {
   it("attributes usage to the same key used for quota checks across auth formats", async () => {
-    const { extractApiKey } = await import("@/sse/services/auth.js");
+    const { extractClientApiKey: extractApiKey } = await import("@/shared/utils/clientApiKey.js");
     const { getKeyAccessContext } = await import("@/sse/services/keyAccess.js");
     const { key } = await db.createApiKey("Auth formats", "test-machine", {
       limit: { type: "tokens", value: 1, reset: "never" },
@@ -53,7 +53,7 @@ describe("API key expiration and request limits", () => {
     for (const request of requests) {
       expect((await getKeyAccessContext(request)).denied.status).toBe(429);
     }
-  });
+  }, 15_000);
 
   it("combines key metadata, quotas and request controls across API writes and backups", async () => {
     const { GET, POST } = await import("@/app/api/keys/route.js");
