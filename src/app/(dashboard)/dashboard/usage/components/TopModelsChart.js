@@ -5,6 +5,7 @@ import PropTypes from "prop-types";
 import {
   BarChart,
   Bar,
+  Cell,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -12,7 +13,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import Card from "@/shared/components/Card";
-import { fmtCompactTokens } from "./tokenDisplay";
+import { fmtCompactTokens, USAGE_CHART_COLORS } from "./tokenDisplay";
 
 const truncate = (name) => name.length > 14 ? `${name.slice(0, 13)}…` : name;
 
@@ -103,7 +104,9 @@ export default function TopModelsChart({ byModel }) {
               }}
               formatter={(value) => [fmt(value), label]}
             />
-            <Bar dataKey={viewMode} radius={[0, 4, 4, 0]} maxBarSize={28} fill="var(--color-primary)" isAnimationActive={false} />
+            <Bar dataKey={viewMode} radius={[0, 4, 4, 0]} maxBarSize={28} isAnimationActive={false}>
+              {chartData.map(({ name }, i) => <Cell key={`${name}-${i}`} fill={USAGE_CHART_COLORS[i % USAGE_CHART_COLORS.length]} />)}
+            </Bar>
           </BarChart>
         </ResponsiveContainer>
       )}

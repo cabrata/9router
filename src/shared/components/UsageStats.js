@@ -465,6 +465,7 @@ export default function UsageStats({ period }) {
         </div>
         {activeTableConfig && (
           <UsageTable
+            key={activeTableConfig.storageKey}
             title=""
             columns={activeTableConfig.columns}
             groupedData={activeTableConfig.groupedData}

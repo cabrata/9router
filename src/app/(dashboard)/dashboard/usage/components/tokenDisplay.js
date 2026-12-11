@@ -51,3 +51,4 @@ export function fmtCompactTokens(n) {
   }
   return String(num);
 }
+export const USAGE_CHART_COLORS = ["#6366f1", "#14b8a6", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4", "#10b981", "#f97316"];

@@ -112,17 +112,14 @@ export default function UsageTable({
   renderSummaryCells,
   emptyMessage,
 }) {
-  const [expanded, setExpanded] = useState(new Set());
-
-  // Load expanded state from localStorage
-  useEffect(() => {
+  const [expanded, setExpanded] = useState(() => {
     try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) setExpanded(new Set(JSON.parse(saved)));
+      return new Set(JSON.parse(globalThis.localStorage?.getItem(storageKey) || "[]"));
     } catch (e) {
       console.error(`Failed to load ${storageKey}:`, e);
+      return new Set();
     }
-  }, [storageKey]);
+  });
 
   // Save expanded state to localStorage
   useEffect(() => {

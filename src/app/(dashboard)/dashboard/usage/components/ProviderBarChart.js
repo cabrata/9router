@@ -5,6 +5,7 @@ import PropTypes from "prop-types";
 import {
   BarChart,
   Bar,
+  Cell,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -12,7 +13,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import Card from "@/shared/components/Card";
-import { fmtCompactTokens } from "./tokenDisplay";
+import { fmtCompactTokens, USAGE_CHART_COLORS } from "./tokenDisplay";
 
 export default function ProviderBarChart({ byProvider }) {
   const [viewMode, setViewMode] = useState("tokens");
@@ -94,7 +95,9 @@ export default function ProviderBarChart({ byProvider }) {
               }}
               formatter={(value) => [fmt(value), label]}
             />
-            <Bar dataKey={viewMode} radius={[4, 4, 0, 0]} maxBarSize={48} fill="var(--color-primary)" isAnimationActive={false} />
+            <Bar dataKey={viewMode} radius={[4, 4, 0, 0]} maxBarSize={48} isAnimationActive={false}>
+              {chartData.map(({ name }, i) => <Cell key={name} fill={USAGE_CHART_COLORS[i % USAGE_CHART_COLORS.length]} />)}
+            </Bar>
           </BarChart>
         </ResponsiveContainer>
       )}

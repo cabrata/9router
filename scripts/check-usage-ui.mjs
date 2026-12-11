@@ -37,16 +37,23 @@ try {
   await routes.getByText("1 active / 4 routes").waitFor();
   for (const status of ["Active", "Error", "Last used", "Idle"]) await routes.getByText(status, { exact: true }).waitFor();
   assert.equal(await routes.locator("animateMotion, filter, .react-flow").count(), 0);
+  const position = async (label) => routes.getByText(label, { exact: true }).evaluate((el) => {
+    const { x, y } = el.getBoundingClientRect();
+    return { x, y };
+  });
+  assert.ok((await position("OpenAI")).x < (await position("9Router")).x);
+  assert.ok((await position("Gemini")).x > (await position("9Router")).x);
   await page.getByRole("table").filter({ hasText: "today-only-model" }).waitFor();
   await page.getByLabel("Period", { exact: true }).selectOption("7d");
   await page.getByRole("table").filter({ hasText: "7d-only-model" }).waitFor();
   assert.equal(await page.getByRole("table").filter({ hasText: "all-only-model" }).count(), 0);
 
   const trend = page.getByRole("group", { name: "Usage trend metric" });
-  for (const name of ["Requests", "Cost", "Tokens"]) {
+  for (const [name, color] of [["Requests", "#14b8a6"], ["Cost", "#f59e0b"], ["Tokens", "#6366f1"]]) {
     const button = trend.getByRole("button", { name, exact: true });
     await button.click();
     assert.equal(await button.getAttribute("aria-pressed"), "true");
+    await page.locator(`.recharts-area-curve[stroke="${color}"]`).waitFor();
   }
   await page.getByRole("group", { name: "Usage table metric" }).getByRole("button", { name: "Tokens" }).click();
   await page.getByLabel("Group usage by").selectOption("endpoint");
@@ -77,6 +84,8 @@ try {
       assert.deepEqual(overflow, [], `horizontal overflow at ${width}px`);
     }
   }
+  assert.ok((await position("OpenAI")).y > (await position("9Router")).y);
+  assert.ok((await position("Gemini")).y > (await position("OpenAI")).y);
   const trigger = page.getByRole("button", { name: "Open navigation" });
   await trigger.focus();
   await page.keyboard.press("Enter");

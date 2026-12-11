@@ -4,20 +4,52 @@ import { memo, useId } from "react";
 import Image from "next/image";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import { AI_PROVIDERS } from "@/shared/constants/providers";
+import styles from "./ProviderTopology.module.css";
 
 const STATUS = {
-  active: { label: "Active", color: "text-brand-800 dark:text-brand-200" },
+  active: { label: "Active", color: "text-cyan-800 dark:text-cyan-300" },
   error: { label: "Error", color: "text-danger" },
   last: { label: "Last used", color: "text-warning" },
   idle: { label: "Idle", color: "text-text-muted" },
 };
 
+function Branch({ routes, side }) {
+  if (!routes.length) return null;
+  return (
+    <ul aria-label={`${side === "left" ? "First" : "More"} provider routes`} className={`${styles.branch} ${styles[side]}`}>
+      {routes.map(({ item, name, status }) => (
+        <li key={item.provider} data-status={status} className={`${styles.route} ${STATUS[status].color}`}>
+          <div className={styles.node}>
+            <span aria-hidden="true" className="shrink-0">
+              <ProviderIcon providerId={item.provider} alt="" size={20} fallbackText={AI_PROVIDERS[item.provider]?.textIcon || item.provider.slice(0, 2).toUpperCase()} />
+            </span>
+            <span className="min-w-0">
+              <span className="block break-words text-sm font-medium text-text-main">{name}</span>
+              <span className="block text-xs font-medium">{STATUS[status].label}</span>
+            </span>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default memo(function ProviderTopology({ providers, activeRequests, lastProvider, errorProvider, loading, failed }) {
   const headingId = useId();
   const activeProviders = new Set(activeRequests.map(({ provider }) => provider?.toLowerCase()));
-  const activeCount = providers.filter(({ provider }) => activeProviders.has(provider.toLowerCase())).length;
   const lastId = lastProvider.toLowerCase();
   const errorId = errorProvider.toLowerCase();
+  const routes = providers.map((item) => {
+    const id = item.provider.toLowerCase();
+    const config = AI_PROVIDERS[item.provider];
+    return {
+      item,
+      name: (config?.name !== item.provider && config?.name) || item.nodeName || item.name || item.provider,
+      status: activeProviders.has(id) ? "active" : id === errorId ? "error" : id === lastId ? "last" : "idle",
+    };
+  });
+  const activeCount = routes.filter(({ status }) => status === "active").length;
+  const midpoint = Math.floor(routes.length / 2);
 
   return (
     <section aria-labelledby={headingId} className="flex min-h-64 min-w-0 flex-col rounded-2xl border border-border bg-surface">
@@ -30,38 +62,16 @@ export default memo(function ProviderTopology({ providers, activeRequests, lastP
           {loading ? "Loading provider routes…" : failed ? "Could not load provider routes." : "No providers connected."}
         </p>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col p-3 sm:p-4">
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-bg-alt px-3 py-2.5">
-            <span className="inline-flex items-center gap-2 text-sm font-semibold">
-              <Image src="/favicon.svg" alt="" width={20} height={20} />
-              9Router
-            </span>
-            <span className="text-xs tabular-nums text-text-muted">{activeCount} active / {providers.length} routes</span>
+        <div className={styles.frame}>
+          <div className={styles.map}>
+            <div className={styles.router}>
+              <Image src="/favicon.svg" alt="" width={22} height={22} />
+              <span className="text-sm font-semibold">9Router</span>
+              <span className="text-xs tabular-nums text-text-muted">{activeCount} active / {routes.length} {routes.length === 1 ? "route" : "routes"}</span>
+            </div>
+            <Branch routes={routes.slice(0, midpoint)} side="left" />
+            <Branch routes={routes.slice(midpoint)} side="right" />
           </div>
-          <ul aria-label="Provider connections" className="m-0 list-none p-0">
-            {providers.map((item, index) => {
-              const id = item.provider.toLowerCase();
-              const config = AI_PROVIDERS[item.provider];
-              const name = (config?.name !== item.provider && config?.name) || item.nodeName || item.name || item.provider;
-              const status = activeProviders.has(id) ? "active" : id === errorId ? "error" : id === lastId ? "last" : "idle";
-              const { label, color } = STATUS[status];
-              return (
-                <li key={item.provider} className="grid min-w-0 grid-cols-[1.75rem_minmax(0,1fr)]">
-                  <span aria-hidden="true" className={`relative ml-5 ${color}`}>
-                    <span className={`absolute left-0 top-0 w-px bg-text-muted/40 ${index === providers.length - 1 ? "bottom-1/2" : "bottom-0"}`} />
-                    <span className="absolute inset-x-0 top-1/2 h-px bg-current" />
-                  </span>
-                  <div className={`flex min-h-11 min-w-0 items-center gap-2 px-2 py-1.5 ${index < providers.length - 1 ? "border-b border-border" : ""}`}>
-                    <span aria-hidden="true" className="shrink-0">
-                      <ProviderIcon providerId={item.provider} alt="" size={20} fallbackText={config?.textIcon || item.provider.slice(0, 2).toUpperCase()} />
-                    </span>
-                    <span className="min-w-0 flex-1 break-words text-sm font-medium">{name}</span>
-                    <span className={`shrink-0 text-xs font-medium ${color}`}>{label}</span>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
         </div>
       )}
     </section>

@@ -963,6 +963,25 @@ button:disabled,
   .lg-elevated {
     box-shadow: var(--lg-shadow-lift);
   }
+
+  .dashboard-shell .lg-surface {
+    background-color: var(--color-surface);
+    border-color: var(--color-border);
+    box-shadow: none;
+  }
+
+  .dashboard-shell .lg-interactive:hover {
+    box-shadow: none;
+    border-color: color-mix(in srgb, var(--color-primary) 36%, var(--color-border));
+  }
+}
+
+/* With a solid shell behind the toolbar, blur adds work without separating layers. */
+.dashboard-shell > main > header :is(.lg-glass, .lg-glass-clear) {
+  background-image: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
 }
 
 /* Inset fields: focus state must beat the unlayered material border */

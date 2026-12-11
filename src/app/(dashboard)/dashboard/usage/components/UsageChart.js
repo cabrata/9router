@@ -18,9 +18,9 @@ const fmtCost = (n) => `$${(n || 0).toFixed(4)}`;
 const fmtRequests = (n) => (n || 0).toLocaleString();
 
 const VIEW_MODES = [
-  { value: "tokens", label: "Tokens", formatter: fmtCompactTokens },
-  { value: "requests", label: "Requests", formatter: fmtRequests },
-  { value: "cost", label: "Cost", formatter: fmtCost },
+  { value: "tokens", label: "Tokens", formatter: fmtCompactTokens, color: "#6366f1" },
+  { value: "requests", label: "Requests", formatter: fmtRequests, color: "#14b8a6" },
+  { value: "cost", label: "Cost", formatter: fmtCost, color: "#f59e0b" },
 ];
 
 export default function UsageChart({ period = "7d" }) {
@@ -116,11 +116,11 @@ export default function UsageChart({ period = "7d" }) {
             <Area
               type="monotone"
               dataKey={viewMode}
-              stroke="var(--color-primary)"
+              stroke={cfg.color}
               strokeWidth={2}
-              fill="var(--color-primary)"
+              fill={cfg.color}
               fillOpacity={0.12}
-              dot={data.length === 1 ? { r: 4, fill: "var(--color-primary)" } : false}
+              dot={data.length === 1 ? { r: 4, fill: cfg.color } : false}
               activeDot={{ r: 4 }}
               isAnimationActive={false}
             />
