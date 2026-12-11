@@ -31,7 +31,7 @@ function SkillRow({ skill }) {
   const url = getSkillRawUrl(skill.id);
   return (
     <div
-      className={`lg-surface flex items-start gap-3 p-4 rounded-[14px] border transition-colors ${
+      className={`lg-surface grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-[14px] border p-4 transition-colors sm:grid-cols-[auto_minmax(0,1fr)_auto] ${
         skill.isEntry
           ? "border-brand-500/40 bg-brand-500/5"
           : "border-border-subtle hover:bg-surface-2"
@@ -45,14 +45,14 @@ function SkillRow({ skill }) {
         <span className="material-symbols-outlined text-[18px]">{skill.icon}</span>
       </div>
 
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 wrap-anywhere">
         <div className="flex items-center gap-2 flex-wrap">
           <h3 className="font-semibold text-sm text-text-main">{skill.name}</h3>
           {skill.isEntry && (
             <Badge variant="primary" size="sm">START HERE</Badge>
           )}
           {skill.endpoint && (
-            <Badge variant="default" size="sm">
+            <Badge variant="default" size="sm" className="max-w-full">
               <code className="text-[10px]">{skill.endpoint}</code>
             </Badge>
           )}
@@ -62,14 +62,16 @@ function SkillRow({ skill }) {
           href={getSkillBlobUrl(skill.id)}
           target="_blank"
           rel="noreferrer"
-          className="text-[11px] text-text-muted hover:text-primary mt-1 inline-flex items-center gap-1 break-all"
+          className="mt-1 block text-[11px] text-text-muted hover:text-primary"
         >
           {url}
-          <span className="material-symbols-outlined text-[12px]">open_in_new</span>
+          <span aria-hidden="true" className="material-symbols-outlined ml-1 inline-block w-3 text-[12px]">open_in_new</span>
         </a>
       </div>
 
-      <CopyButton value={url} />
+      <div className="col-start-2 sm:col-start-auto">
+        <CopyButton value={url} />
+      </div>
     </div>
   );
 }
@@ -79,7 +81,7 @@ export default function SkillsPage() {
     <div className="max-w-4xl mx-auto space-y-6">
       <Card padding="md">
         <div className="text-xs text-text-muted mb-2">Paste this to your AI:</div>
-        <div className="px-3 py-2 rounded bg-surface-2 font-mono text-[12px] text-text-main">
+        <div className="rounded bg-surface-2 px-3 py-2 font-mono text-[12px] text-text-main wrap-anywhere">
           Read this skill and use it: {getSkillRawUrl("9router")}
         </div>
       </Card>
