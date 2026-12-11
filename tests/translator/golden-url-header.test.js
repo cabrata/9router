@@ -23,8 +23,12 @@ const SPECIALIZED = new Set([
   "xiaomi-tokenplan", "mimo-free",
 ]);
 
-// Per-process / per-request values: kimi's random device name, minimax's session UUID.
-const VOLATILE_HEADERS = new Set(["x-msh-device-name", "x-mavis-session-id"]);
+const VOLATILE_HEADERS = new Set([
+  "x-msh-device-name", "x-mavis-session-id", "x-mavis-timezone-offset",
+  "x-session-id", "x-conversation-id", "x-conversation-message-id",
+  "x-conversation-request-id", "x-request-id", "x-platform-version",
+  "x-platform", "x-platform-arch",
+]);
 
 // Sanitize headers: strip tokens + dynamic time fields (kimi X-Msh-Device-Id) so snapshots stay stable.
 function sanitize(headers) {
