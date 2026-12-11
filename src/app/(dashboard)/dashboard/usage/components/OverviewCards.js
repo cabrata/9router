@@ -1,18 +1,18 @@
 "use client";
 
 import PropTypes from "prop-types";
+import CountUp from "./CountUp";
 
 const numbers = new Intl.NumberFormat();
 const fmt = (n) => numbers.format(Math.round(n || 0));
 const fmtCost = (n) => `$${(n || 0).toFixed(2)}`;
 
 function StatCard({ label, value, format, className = "", color = "text-text-main", footnote }) {
-  const text = format(value);
   return (
     <div className={`min-w-0 bg-surface px-3 py-3 sm:px-4 ${className}`}>
       <dt className="text-xs font-medium text-text-muted">{label}</dt>
       <dd className={`mt-1 break-words text-lg font-semibold tabular-nums xl:text-xl ${color}`}>
-        {text}
+        <CountUp value={value} format={format} />
         {footnote && <span className="block text-xs font-normal text-text-muted">{footnote}</span>}
       </dd>
     </div>

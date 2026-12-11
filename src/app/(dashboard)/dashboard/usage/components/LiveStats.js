@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import PropTypes from "prop-types";
 import Card from "@/shared/components/Card";
+import CountUp from "./CountUp";
 
 const numbers = new Intl.NumberFormat();
 const fmt = (n) => numbers.format(Math.round(n || 0));
@@ -10,15 +11,14 @@ const fmtCost = (n) => `$${(n || 0).toFixed(4)}`;
 const fmtPct = (n) => `${(n || 0).toFixed(1)}%`;
 
 function Stat({ label, value, format, className, title }) {
-  const display = format(value);
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <span className="text-[10px] font-semibold uppercase text-text-muted">{label}</span>
       <span
         className={`truncate text-sm font-bold tabular-nums ${className || ""}`}
-        title={title ?? display}
+        title={title ?? format(value)}
       >
-        {display}
+        <CountUp value={value} format={format} />
       </span>
     </div>
   );

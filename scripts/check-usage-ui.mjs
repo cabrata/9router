@@ -12,7 +12,18 @@ try {
   const login = await page.request.post("/api/auth/login", { data: { password: process.env.TEST_PASSWORD } });
   assert.equal(login.status(), 200, "test instance login");
 
-  const recent = [{ provider: "openai", model: "example-model", timestamp: "2026-01-01T10:15:00Z", promptTokens: 42, completionTokens: 4, status: "ok" }];
+  const recent = [
+    { provider: "openai", model: "example-model", timestamp: "2026-01-01T10:15:00Z", promptTokens: 42, completionTokens: 4, cachedTokens: 24, status: "ok" },
+    { provider: "openai", model: "failed-example", timestamp: "2026-01-01T10:14:00Z", promptTokens: 4, completionTokens: 0, cachedTokens: 0, status: "error" },
+  ];
+  await page.addInitScript(() => {
+    window.EventSource = class extends EventSource {
+      constructor(url, options) {
+        super(url, options);
+        if (url.startsWith("/api/usage/stream?")) window.usageStream = this;
+      }
+    };
+  });
   let failStats = false;
   const group = (model) => ({ rawModel: model, provider: "openai", requests: 1, promptTokens: 42, completionTokens: 4, cost: 0.1 });
   const breakdown = (period) => ({ byModel: { example: group(`${period}-only-model`) }, byProvider: {}, pending: {} });
@@ -53,7 +64,40 @@ try {
     return [style.animationDuration, style.animationIterationCount];
   });
   assert.deepEqual(motion, ["1.2s", "3"]);
+  const recentTable = page.getByRole("region", { name: "Recent requests", exact: true });
+  const okRow = recentTable.getByRole("row").filter({ hasText: "example-model" });
+  const errorRow = recentTable.getByRole("row").filter({ hasText: "failed-example" });
+  await okRow.getByText("Cache read: 24", { exact: true }).waitFor();
+  await errorRow.getByText("Error", { exact: true }).waitFor();
+  assert.equal(await errorRow.getByText("Cache read:").count(), 0);
+  const colorCount = () => okRow.evaluate((row) => new Set(
+    [...row.querySelectorAll(".text-brand-800, .text-success, .text-info")].map((el) => getComputedStyle(el).color),
+  ).size);
+  assert.equal(await colorCount(), 3);
+
+  const totalsCounter = page.locator('dt:text-is("Requests") + dd > [aria-hidden=true]');
+  const liveCounter = page.locator('span:text-is("In + Out") + span > [aria-hidden=true]');
+  const counters = [
+    [await totalsCounter.elementHandle(), 1, 20],
+    [await liveCounter.elementHandle(), 50, 150],
+  ];
+  const emitUsage = (totalRequests, promptTokens) => page.evaluate(({ totalRequests, promptTokens, recent }) => {
+    const send = (payload) => window.usageStream.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(payload) }));
+    send({ type: "summary", period: "today", summary: { totalRequests } });
+    send({ type: "events", activeRequests: [{ provider: "ANTHROPIC" }], recentRequests: [{ ...recent[0], promptTokens }, recent[1]], errorProvider: "GEMINI" });
+  }, { totalRequests, promptTokens, recent });
+  await emitUsage(20, 142);
+  await Promise.all(counters.map((args) => page.waitForFunction(([el, from, to]) => {
+    const n = Number(el.textContent);
+    return n > from && n < to;
+  }, args, { timeout: 2_000 })));
+  await totalsCounter.getByText("20", { exact: true }).waitFor();
+  await liveCounter.getByText("150", { exact: true }).waitFor();
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await emitUsage(30, 242);
+  await page.getByRole("definition").locator(".sr-only", { hasText: /^30$/ }).waitFor({ state: "attached" });
+  assert.equal(await totalsCounter.textContent(), "30");
+  assert.equal(await liveCounter.textContent(), "250");
   await page.getByRole("table").filter({ hasText: "today-only-model" }).waitFor();
   await page.getByLabel("Period", { exact: true }).selectOption("7d");
   await page.getByRole("table").filter({ hasText: "7d-only-model" }).waitFor();
@@ -86,7 +130,7 @@ try {
   for (const width of [1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    for (const region of [routes, page.locator("main .lg-scroll-region")]) {
+    for (const region of [routes, recentTable.getByRole("region", { name: "Recent request rows" }), page.locator("main .lg-scroll-region")]) {
       const overflow = await region.evaluate((el) => {
         if (el.scrollWidth <= el.clientWidth + 1) return [];
         const right = el.getBoundingClientRect().right;
@@ -111,6 +155,7 @@ try {
     await toggle.click();
     assert.equal(await page.locator("html").evaluate((el) => el.classList.contains("dark")), mode === "dark");
     assert.ok(await routes.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    assert.equal(await colorCount(), 3);
   }
   await page.goto("/dashboard/providers");
   const directory = page.getByRole("search", { name: "Provider directory" });

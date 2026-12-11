@@ -41,7 +41,7 @@ function RecentRequests({ requests = [] }) {
             <thead className="sticky top-0 bg-surface">
               <tr className="border-b border-border">
                 <th scope="col" className="py-2 pl-4 text-left font-semibold text-text-muted">Model</th>
-                <th scope="col" className="w-20 py-2 text-right font-semibold text-text-muted">In / Out</th>
+                <th scope="col" className="w-24 py-2 text-right font-semibold text-text-muted sm:w-32">In / Out</th>
                 <th scope="col" className="w-23 py-2 pr-4 text-right font-semibold text-text-muted">Time</th>
               </tr>
             </thead>
@@ -51,12 +51,18 @@ function RecentRequests({ requests = [] }) {
                 const time = new Date(r.timestamp);
                 return (
                   <tr key={i} className="hover:bg-surface-2 transition-colors">
-                    <td title={r.model} className="truncate py-2 pl-4 pr-1 font-mono">
-                      {!ok && <span className="mr-1.5 font-sans font-semibold text-danger">Error</span>}
-                      {r.model}
+                    <td className="py-2 pl-4 pr-1">
+                      <div className="flex items-center gap-1.5">
+                        <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${ok ? "bg-success" : "bg-danger"}`} />
+                        <span className={ok ? "sr-only" : "shrink-0 font-semibold text-danger"}>{ok ? "Success" : "Error"}</span>
+                        <span title={r.model} className="truncate font-mono">{r.model}</span>
+                      </div>
+                      {r.cachedTokens > 0 && <div className="ml-3 break-words text-info tabular-nums">Cache read: {fmt(r.cachedTokens)}</div>}
                     </td>
-                    <td className="whitespace-nowrap py-2 text-right tabular-nums">
-                      {fmt(r.promptTokens)} / {fmt(r.completionTokens)}
+                    <td className="break-words py-2 text-right tabular-nums">
+                      <span className="text-brand-800 dark:text-brand-200">{fmt(r.promptTokens)}</span>
+                      {" / "}
+                      <span className="text-success">{fmt(r.completionTokens)}</span>
                     </td>
                     <td className="whitespace-nowrap py-2 pr-4 text-right text-text-muted tabular-nums">
                       {Number.isFinite(time.getTime()) ? <time dateTime={r.timestamp} title={time.toLocaleString()}>{REQUEST_TIME.format(time)}</time> : "Unknown"}
