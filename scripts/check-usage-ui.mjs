@@ -48,12 +48,11 @@ try {
   const routes = page.getByRole("region", { name: "Provider routes" });
   const initialTotal = routes.getByText("6 concurrent total", { exact: true });
   await initialTotal.waitFor();
-  assert.equal(await routes.getByRole("listitem").count(), 3);
+  assert.equal(await routes.getByRole("listitem").count(), 2);
   assert.equal(await routes.getByText("Active", { exact: true }).count(), 2);
   await routes.getByRole("listitem").filter({ hasText: "Anthropic" }).getByText("5 concurrent", { exact: true }).waitFor();
-  const lastRoute = routes.getByRole("listitem").filter({ hasText: "OpenAI" });
-  await lastRoute.getByText("Last used", { exact: true }).waitFor();
-  await lastRoute.getByText("0 concurrent", { exact: true }).waitFor();
+  assert.equal(await routes.getByText("OpenAI", { exact: true }).count(), 0);
+  assert.equal(await routes.getByText("Last used", { exact: true }).count(), 0);
   assert.equal(await routes.getByText("Idle", { exact: true }).count(), 0);
   assert.equal(await routes.locator("animateMotion, filter, .react-flow").count(), 0);
   const position = async (label) => routes.getByText(label, { exact: true }).evaluate((el) => {
@@ -62,9 +61,8 @@ try {
   });
   assert.ok((await position("Anthropic")).x < (await position("9Router")).x);
   assert.ok((await position("Gemini")).x > (await position("9Router")).x);
-  assert.ok((await position("OpenAI")).y < (await position("9Router")).y);
-  assert.equal(await routes.locator('svg line[pathLength="100"]').count(), 3);
-  const activeLine = routes.locator('svg g[data-status="active"] line[pathLength="100"]').first();
+  assert.equal(await routes.locator('svg line[pathLength="100"]').count(), 2);
+  const activeLine = routes.locator('svg line[pathLength="100"]').first();
   assert.equal(await activeLine.getAttribute("x1"), "150");
   assert.equal(await activeLine.getAttribute("x2"), "50");
   assert.equal(await activeLine.evaluate((el) => getComputedStyle(el).animationName), "none");
@@ -74,7 +72,7 @@ try {
     const frames = el.getAnimations()[0].effect.getKeyframes();
     return [style.animationDuration, style.animationIterationCount, ...frames.map((frame) => parseFloat(frame.strokeDashoffset))];
   });
-  assert.deepEqual(motion, ["1.1s", "infinite", 0, -33.3333]);
+  assert.deepEqual(motion, ["0.42s", "infinite", 0, -100]);
   const pause = routes.getByRole("button", { name: "Pause motion" });
   await pause.press("Enter");
   assert.equal(await activeLine.evaluate((el) => getComputedStyle(el).animationName), "none");
@@ -111,13 +109,17 @@ try {
   await liveCounter.getByText("150", { exact: true }).waitFor();
   await routes.getByText("2 concurrent total", { exact: true }).waitFor();
   assert.equal(await routes.getByText("Gemini", { exact: true }).count(), 0);
+  await emitUsage(20, 142, {});
+  await routes.getByText("No requests in flight.").waitFor();
+  assert.equal(await routes.locator('svg [pathLength="100"]').count(), 0);
+  assert.equal(await pause.count(), 0);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await emitUsage(30, 242, {});
   await page.getByRole("definition").locator(".sr-only", { hasText: /^30$/ }).waitFor({ state: "attached" });
   assert.equal(await totalsCounter.textContent(), "30");
   assert.equal(await liveCounter.textContent(), "250");
   await routes.getByText("0 concurrent total", { exact: true }).waitFor();
-  assert.equal(await routes.getByRole("listitem").count(), 1);
+  assert.equal(await routes.getByRole("listitem").count(), 0);
   await page.getByRole("table").filter({ hasText: "today-only-model" }).waitFor();
   await page.getByLabel("Period", { exact: true }).selectOption("7d");
   await page.getByRole("table").filter({ hasText: "7d-only-model" }).waitFor();
@@ -160,8 +162,8 @@ try {
     }
   }
   assert.ok((await position("Anthropic")).y > (await position("9Router")).y);
-  assert.ok((await position("OpenAI")).y > (await position("Gemini")).y);
-  const mobileLine = routes.locator('li[data-status="active"] path[pathLength="100"]').first();
+  assert.ok((await position("Gemini")).y > (await position("Anthropic")).y);
+  const mobileLine = routes.locator('li path[pathLength="100"]').first();
   assert.notEqual(await mobileLine.evaluate((el) => getComputedStyle(el).stroke), "none");
   assert.equal(await mobileLine.evaluate((el) => getComputedStyle(el).animationName), "none");
   await page.emulateMedia({ reducedMotion: "no-preference" });

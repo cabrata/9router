@@ -416,7 +416,6 @@ export default function UsageStats({ period }) {
               loading={!providers && !providerError}
               failed={providerError}
               pendingByModel={pendingByModel}
-              lastProvider={recentRequests[0]?.provider || ""}
             />
             <RecentRequests requests={recentRequests} />
           </div>
