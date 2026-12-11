@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { FREE_PROVIDERS, AI_PROVIDERS } from "@/shared/constants/providers";
 
@@ -11,74 +11,56 @@ function isLLMProvider(id) {
   return p.serviceKinds.includes("llm");
 }
 import Badge from "./Badge";
-import Card from "./Card";
+import ProviderTopology from "@/app/(dashboard)/dashboard/usage/components/ProviderTopology";
 import OverviewCards from "@/app/(dashboard)/dashboard/usage/components/OverviewCards";
 import LiveStats from "@/app/(dashboard)/dashboard/usage/components/LiveStats";
 import UsageTable, { fmt, fmtTime } from "@/app/(dashboard)/dashboard/usage/components/UsageTable";
 import useUsageStream from "@/shared/hooks/useUsageStream";
 import dynamic from "next/dynamic";
-// Lazy-load: keeps @xyflow/react and recharts out of the initial bundle
-const ProviderTopology = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/ProviderTopology"), { ssr: false });
+// Keep the chart library out of the initial bundle.
 const UsageChart = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/UsageChart"), { ssr: false });
 const ProviderBarChart = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/ProviderBarChart"), { ssr: false });
 const TopModelsChart = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/TopModelsChart"), { ssr: false });
 
-function timeAgo(timestamp) {
-  const diff = Math.floor((Date.now() - new Date(timestamp)) / 1000);
-  if (diff < 60) return `${diff}s ago`;
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-  return `${Math.floor(diff / 86400)}d ago`;
-}
-
-// Auto-update time display every second without re-rendering parent
-function TimeAgo({ timestamp }) {
-  const [, setTick] = useState(0);
-  
-  useEffect(() => {
-    const timer = setInterval(() => setTick(t => t + 1), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  
-  return <>{timeAgo(timestamp)}</>;
-}
+const EMPTY = [];
+const REQUEST_TIME = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
 
 function RecentRequests({ requests = [] }) {
   return (
-    <Card className="flex min-w-0 flex-col overflow-hidden" padding="sm" style={{ height: 480 }}>
-      {/* Header */}
-      <div className="px-1 py-2 border-b border-border shrink-0">
-        <span className="text-xs font-semibold text-text-muted uppercase tracking-wide">Recent Requests</span>
-      </div>
+    <section aria-label="Recent requests" className="flex min-h-44 min-w-0 flex-col rounded-2xl border border-border bg-surface">
+      <header className="border-b border-border px-4 py-3.5">
+        <h2 className="text-sm font-semibold text-text-main">Recent requests</h2>
+        <p className="mt-0.5 text-xs text-text-muted">Latest completed requests, across all periods.</p>
+      </header>
 
       {!requests.length ? (
-        <div className="flex-1 flex items-center justify-center text-text-muted text-sm">No requests yet.</div>
+        <p className="m-auto px-4 py-8 text-center text-sm text-text-muted">No requests yet.</p>
       ) : (
-        <div className="flex-1 overflow-y-auto">
-          <table className="w-full min-w-[300px] border-collapse text-xs">
-            <thead className="sticky top-0 bg-bg z-10">
+        <div tabIndex={0} role="region" aria-label="Recent request rows" className="max-h-64 overflow-auto rounded-b-2xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+          <table className="w-full table-fixed border-collapse text-xs">
+            <thead className="sticky top-0 bg-surface">
               <tr className="border-b border-border">
-                <th className="py-1.5 text-left font-semibold text-text-muted w-2"></th>
-                <th className="py-1.5 text-left font-semibold text-text-muted">Model</th>
-                <th className="py-1.5 text-right font-semibold text-text-muted whitespace-nowrap">In / Out</th>
-                <th className="py-1.5 text-right font-semibold text-text-muted">When</th>
+                <th scope="col" className="py-2 pl-4 text-left font-semibold text-text-muted">Model</th>
+                <th scope="col" className="w-20 py-2 text-right font-semibold text-text-muted">In / Out</th>
+                <th scope="col" className="w-23 py-2 pr-4 text-right font-semibold text-text-muted">Time</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">
               {requests.map((r, i) => {
                 const ok = !r.status || r.status === "ok" || r.status === "success";
+                const time = new Date(r.timestamp);
                 return (
                   <tr key={i} className="hover:bg-surface-2 transition-colors">
-                    <td className="py-1.5">
-                      <span className={`block w-1.5 h-1.5 rounded-full ${ok ? "bg-success" : "bg-error"}`} />
+                    <td title={r.model} className="truncate py-2 pl-4 pr-1 font-mono">
+                      {!ok && <span className="mr-1.5 font-sans font-semibold text-danger">Error</span>}
+                      {r.model}
                     </td>
-                    <td className="py-1.5 font-mono truncate max-w-[120px]" title={r.model}>{r.model}</td>
-                    <td className="py-1.5 text-right whitespace-nowrap">
-                      <span className="text-primary">{fmt(r.promptTokens)}↑</span>
-                      {" "}
-                      <span className="text-success">{fmt(r.completionTokens)}↓</span>
+                    <td className="whitespace-nowrap py-2 text-right tabular-nums">
+                      {fmt(r.promptTokens)} / {fmt(r.completionTokens)}
                     </td>
-                    <td className="py-1.5 text-right text-text-muted whitespace-nowrap"><TimeAgo timestamp={r.timestamp} /></td>
+                    <td className="whitespace-nowrap py-2 pr-4 text-right text-text-muted tabular-nums">
+                      {Number.isFinite(time.getTime()) ? <time dateTime={r.timestamp} title={time.toLocaleString()}>{REQUEST_TIME.format(time)}</time> : "Unknown"}
+                    </td>
                   </tr>
                 );
               })}
@@ -86,7 +68,7 @@ function RecentRequests({ requests = [] }) {
           </table>
         </div>
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -196,46 +178,38 @@ const TABLE_OPTIONS = [
   { value: "endpoint", label: "Usage by Endpoint" },
 ];
 
-const PERIODS = [
-  { value: "today", label: "Today" },
-  { value: "24h", label: "24h" },
-  { value: "7d", label: "7D" },
-  { value: "30d", label: "30D" },
-  { value: "60d", label: "60D" },
-  { value: "all", label: "All" },
-];
-
-export default function UsageStats({ period: periodProp, setPeriod: setPeriodProp, hidePeriodSelector = false } = {}) {
+export default function UsageStats({ period }) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
   const sortBy = searchParams.get("sortBy") || "rawModel";
   const sortOrder = searchParams.get("sortOrder") || "asc";
 
-  const [stats, setStats] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [fetching, setFetching] = useState(false);
+  const [result, setResult] = useState(null);
+  const [retry, setRetry] = useState(0);
   const [tableView, setTableView] = useState("model");
   const [viewMode, setViewMode] = useState("costs");
-  const [providers, setProviders] = useState([]);
-  const [periodLocal, setPeriodLocal] = useState("today");
-  const isInitialLoad = useRef(true);
-  const period = periodProp ?? periodLocal;
-  const setPeriod = setPeriodProp ?? setPeriodLocal;
+  const [providers, setProviders] = useState(null);
+  const [providerError, setProviderError] = useState(false);
 
   // Realtime feed: recent requests, active requests, and this period's totals
   const live = useUsageStream(period);
   const liveSummary = live?.summary || null;
-  const liveStats = live?.stats || null;
 
   // Fetch connected providers once, deduplicate by provider type
   // Always include noAuth free providers (e.g. opencode) regardless of connections
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     Promise.all([
-      fetch("/api/providers").then((r) => r.ok ? r.json() : null),
-      fetch("/api/provider-nodes").then((r) => r.ok ? r.json() : null),
+      fetch("/api/providers", { signal }).then((r) => {
+        if (!r.ok) throw new Error("Could not load providers");
+        return r.json();
+      }),
+      fetch("/api/provider-nodes", { signal }).then((r) => r.ok ? r.json() : null).catch(() => null),
     ])
       .then(([d, nodesData]) => {
+        if (signal.aborted) return;
         // Build node name lookup for custom providers
         const nodeNameMap = {};
         for (const node of (nodesData?.nodes || [])) {
@@ -243,7 +217,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
         }
         const seen = new Set();
         const unique = (d?.connections || []).filter((c) => {
-          if (c.isActive === false) return false;
+          if (!c.provider || c.isActive === false) return false;
           if (!isLLMProvider(c.provider)) return false;
           if (AI_PROVIDERS[c.provider]?.hidden) return false;
           if (seen.has(c.provider)) return false;
@@ -258,34 +232,26 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
           .map((p) => ({ provider: p.id, name: p.name }));
         setProviders([...unique, ...noAuthProviders]);
       })
-      .catch(() => {});
+      .catch(() => { if (!signal.aborted) setProviderError(true); });
+    return () => controller.abort();
   }, []);
 
   // Fetch filtered stats via REST when period changes
   useEffect(() => {
-    // First load: show full spinner; subsequent: show subtle fetching indicator
-    if (isInitialLoad.current) {
-      isInitialLoad.current = false;
-      setLoading(true);
-    } else {
-      setFetching(true);
-      // Totals belong to the previous period; the stream re-sends them shortly.
-      setStats((prev) => (prev ? { ...prev, totalRequests: 0, totalPromptTokens: 0, totalCompletionTokens: 0, totalCachedTokens: 0, totalCost: 0 } : prev));
-    }
-
-    fetch(`/api/usage/stats?period=${period}`)
-      .then((r) => r.ok ? r.json() : null)
-      .then((data) => {
-        if (data) {
-          setStats((prev) => ({ ...prev, ...data }));
-        }
+    const controller = new AbortController();
+    fetch(`/api/usage/stats?period=${period}`, { signal: controller.signal })
+      .then((r) => {
+        if (!r.ok) throw new Error("Could not load usage statistics");
+        return r.json();
       })
-      .catch(() => {})
-      .finally(() => {
-        setLoading(false);
-        setFetching(false);
+      .then((data) => {
+        if (!controller.signal.aborted) setResult({ period, retry, data });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResult({ period, retry, data: null });
       });
-  }, [period]);
+    return () => controller.abort();
+  }, [period, retry]);
 
   const toggleSort = useCallback((tableType, field) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -298,8 +264,11 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
     router.replace(`?${params.toString()}`, { scroll: false });
   }, [searchParams, router]);
 
-  // Stream carries the full stats payload, so REST is only the first paint
-  const effectiveStats = useMemo(() => (liveStats ? { ...(stats || {}), ...liveStats } : stats), [stats, liveStats]);
+  const settled = result?.period === period && result.retry === retry;
+  // The stream's initial breakdown is all-time, not the selected period.
+  const effectiveStats = (settled && result.data) || (period === "all" ? live?.stats : null);
+  const recentRequests = live?.recentRequests ?? effectiveStats?.recentRequests ?? EMPTY;
+  const activeRequests = live?.activeRequests ?? effectiveStats?.activeRequests ?? EMPTY;
 
   // Compute active table data
   const activeTableConfig = useMemo(() => {
@@ -418,67 +387,46 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
     }
   }, [effectiveStats, tableView, sortBy, sortOrder]);
 
-  const busy = loading && !effectiveStats;
-
-  if (!effectiveStats && !loading) return <div className="text-text-muted">Failed to load usage statistics.</div>;
-
-  const spinner = (
-    <div className="flex items-center justify-center py-12 text-text-muted">
-      <span className="material-symbols-outlined text-[32px] animate-spin">progress_activity</span>
+  if (!effectiveStats) return (
+    <div className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-surface p-4 text-sm text-text-muted">
+      {settled ? (
+        <>
+          <p role="alert">Could not load usage statistics.</p>
+          <button type="button" onClick={() => setRetry((count) => count + 1)} className="min-h-11 rounded-lg border border-border px-4 font-medium text-text-main hover:bg-bg-alt">Retry</button>
+        </>
+      ) : <p role="status">Loading usage statistics…</p>}
     </div>
   );
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      {/* Period selector (hidden when controlled by parent) */}
-      {!hidePeriodSelector && (
-        <div className="flex w-full items-center gap-2 sm:w-auto sm:self-end">
-          <div className="grid flex-1 grid-cols-6 items-center gap-1 rounded-full lg-inset p-1 sm:flex sm:flex-none">
-            {PERIODS.map((p) => (
-              <button
-                key={p.value}
-                onClick={() => setPeriod(p.value)}
-                disabled={fetching}
-                className={`rounded-full px-3 py-1 text-sm font-medium transition-colors ${period === p.value ? "bg-[#e56a4a] text-white shadow-sm" : "text-text-muted hover:bg-surface-2 hover:text-text-main"}`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-          {fetching && (
-            <span className="material-symbols-outlined text-[16px] text-text-muted animate-spin">progress_activity</span>
-          )}
-        </div>
-      )}
-
-      {/* Overview cards (live totals for the selected period) */}
-      {busy ? spinner : <OverviewCards stats={{ ...effectiveStats, ...(liveSummary || {}) }} />}
+      <OverviewCards stats={{ ...effectiveStats, ...(liveSummary || {}) }} />
 
       {/* Provider topology + Recent Requests */}
-      {busy ? spinner : (
-        <div className="flex min-w-0 flex-col gap-2">
-          <div className="grid min-w-0 grid-cols-1 items-stretch gap-2 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
+        <div className="flex min-w-0 flex-col gap-3">
+          <div className="grid min-w-0 grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
             <ProviderTopology
-              providers={providers}
-              activeRequests={live?.activeRequests || effectiveStats.activeRequests || []}
-              lastProvider={live?.recentRequests?.[0]?.provider || effectiveStats.recentRequests?.[0]?.provider || ""}
-              errorProvider={live?.errorProvider || effectiveStats.errorProvider || ""}
+              providers={providers ?? EMPTY}
+              loading={!providers && !providerError}
+              failed={providerError}
+              activeRequests={activeRequests}
+              lastProvider={recentRequests[0]?.provider || ""}
+              errorProvider={live?.errorProvider ?? effectiveStats.errorProvider ?? ""}
             />
-            <RecentRequests requests={live?.recentRequests || effectiveStats.recentRequests || []} />
+            <RecentRequests requests={recentRequests} />
           </div>
           <LiveStats
-            requests={live?.recentRequests || effectiveStats.recentRequests || []}
+            requests={recentRequests}
             pending={effectiveStats.pending || {}}
-            activeRequests={live?.activeRequests || effectiveStats.activeRequests || []}
+            activeRequests={activeRequests}
           />
         </div>
-      )}
 
       {/* Token / Cost chart - sync period */}
-      {busy ? spinner : <UsageChart period={period} />}
+      <UsageChart period={period} />
 
       {/* Provider and model breakdown charts */}
-      {!busy && (effectiveStats.byProvider || effectiveStats.byModel) && (
+      {(effectiveStats.byProvider || effectiveStats.byModel) && (
         <div className="grid min-w-0 grid-cols-1 gap-2 lg:grid-cols-2">
           <ProviderBarChart byProvider={effectiveStats.byProvider} />
           <TopModelsChart byModel={effectiveStats.byModel} />
@@ -489,30 +437,33 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <select
+            aria-label="Group usage by"
             value={tableView}
             onChange={(e) => setTableView(e.target.value)}
-            className="h-9 w-full cursor-pointer rounded-full px-3 text-sm font-medium text-text-main lg-inset outline-none transition-colors hover:bg-black/5 focus:ring-2 focus:ring-primary/30 dark:hover:bg-white/10 sm:w-auto"
+            className="min-h-11 w-full cursor-pointer rounded-lg border border-border bg-surface px-3 text-sm font-medium text-text-main sm:w-auto"
           >
             {TABLE_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>{opt.label}</option>
             ))}
           </select>
-          <div className="grid grid-cols-2 items-center gap-1 rounded-full lg-inset p-1 sm:flex">
+          <div role="group" aria-label="Usage table metric" className="grid grid-cols-2 items-center gap-1 rounded-xl border border-border bg-bg-alt p-1 sm:flex">
             <button
               onClick={() => setViewMode("costs")}
-              className={`px-3 py-1 rounded-full text-sm font-medium transition-colors ${viewMode === "costs" ? "bg-primary text-white shadow-sm" : "text-text-muted hover:text-text-main hover:bg-surface-2"}`}
+              aria-pressed={viewMode === "costs"}
+              className={`min-h-11 rounded-lg px-3 text-sm font-medium ${viewMode === "costs" ? "bg-surface text-brand-800 dark:text-brand-200" : "text-text-muted hover:text-text-main"}`}
             >
               Costs
             </button>
             <button
               onClick={() => setViewMode("tokens")}
-              className={`px-3 py-1 rounded-full text-sm font-medium transition-colors ${viewMode === "tokens" ? "bg-primary text-white shadow-sm" : "text-text-muted hover:text-text-main hover:bg-surface-2"}`}
+              aria-pressed={viewMode === "tokens"}
+              className={`min-h-11 rounded-lg px-3 text-sm font-medium ${viewMode === "tokens" ? "bg-surface text-brand-800 dark:text-brand-200" : "text-text-muted hover:text-text-main"}`}
             >
               Tokens
             </button>
           </div>
         </div>
-        {busy ? spinner : activeTableConfig && (
+        {activeTableConfig && (
           <UsageTable
             title=""
             columns={activeTableConfig.columns}

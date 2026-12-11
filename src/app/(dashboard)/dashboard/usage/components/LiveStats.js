@@ -3,22 +3,22 @@
 import { useMemo } from "react";
 import PropTypes from "prop-types";
 import Card from "@/shared/components/Card";
-import { useCountUp } from "./OverviewCards";
 
-const fmt = (n) => new Intl.NumberFormat().format(Math.round(n || 0));
+const numbers = new Intl.NumberFormat();
+const fmt = (n) => numbers.format(Math.round(n || 0));
 const fmtCost = (n) => `$${(n || 0).toFixed(4)}`;
 const fmtPct = (n) => `${(n || 0).toFixed(1)}%`;
 
 function Stat({ label, value, format, className, title }) {
-  const display = useCountUp(value);
+  const display = format(value);
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <span className="text-[10px] font-semibold uppercase text-text-muted">{label}</span>
       <span
         className={`truncate text-sm font-bold tabular-nums ${className || ""}`}
-        title={title ?? format(display)}
+        title={title ?? display}
       >
-        {format(display)}
+        {display}
       </span>
     </div>
   );
@@ -68,7 +68,6 @@ export default function LiveStats({ requests = [], pending = {}, activeRequests 
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="text-xs font-semibold uppercase tracking-wide text-text-muted">Live Stats</span>
         <span className="flex items-center gap-1.5 text-[10px] text-text-muted">
-          <span className="h-1.5 w-1.5 rounded-full bg-success animate-pulse" />
           last {stats.requests} requests
         </span>
       </div>
