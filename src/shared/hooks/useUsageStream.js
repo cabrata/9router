@@ -50,11 +50,13 @@ export default function useUsageStream(period = "today", { onLive } = {}) {
         if (next.period !== requested) return prev; // message for a stale period
         if (msg.stats) {
           next.stats = msg.stats;
+          next.pendingByModel = msg.stats.pending?.byModel;
           next.activeRequests = msg.activeRequests;
           next.recentRequests = msg.recentRequests;
           next.errorProvider = msg.errorProvider;
         }
         if (msg.type === "events") {
+          next.pendingByModel = msg.pendingByModel;
           next.activeRequests = msg.activeRequests;
           next.recentRequests = msg.recentRequests;
           next.errorProvider = msg.errorProvider;

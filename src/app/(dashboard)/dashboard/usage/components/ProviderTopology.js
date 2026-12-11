@@ -1,91 +1,115 @@
 "use client";
 
-import { memo, useId } from "react";
+import { memo, useId, useState } from "react";
 import Image from "next/image";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import { AI_PROVIDERS } from "@/shared/constants/providers";
 import styles from "./ProviderTopology.module.css";
 
-const STATUS = {
-  active: { label: "Active", color: "text-cyan-800 dark:text-cyan-300" },
-  error: { label: "Error", color: "text-danger" },
-  last: { label: "Last used", color: "text-warning" },
-  idle: { label: "Idle", color: "text-text-muted" },
-};
-
 const SLOTS = [[1, 2], [3, 2], [2, 1], [2, 3], [1, 1], [3, 1], [1, 3], [3, 3]];
+const numbers = new Intl.NumberFormat();
 
-function Branch({ routes, side }) {
-  if (!routes.length) return null;
-  return (
-    <ul role="list" aria-label={`${side === "left" ? "First" : "More"} provider routes`} className={`${styles.branch} ${styles[side]}`}>
-      {routes.map(({ item, name, status, slot }) => (
-        <li key={item.provider} data-status={status} className={`${styles.route} ${STATUS[status].color}`} style={slot ? { "--slot": `${slot[1]} / ${slot[0]}` } : undefined}>
-          <div className={styles.node}>
-            <span aria-hidden="true" className="shrink-0">
-              <ProviderIcon providerId={item.provider} alt="" size={20} fallbackText={AI_PROVIDERS[item.provider]?.textIcon || item.provider.slice(0, 2).toUpperCase()} />
-            </span>
-            <span className="min-w-0">
-              <span className="block break-words text-sm font-medium text-text-main">{name}</span>
-              <span className="block text-xs font-medium">{STATUS[status].label}</span>
-            </span>
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export default memo(function ProviderTopology({ providers, activeRequests, lastProvider, errorProvider, loading, failed }) {
+export default memo(function ProviderTopology({ providers, pendingByModel, lastProvider, loading, failed }) {
   const headingId = useId();
-  const activeProviders = new Set(activeRequests.map(({ provider }) => provider?.toLowerCase()));
+  const [paused, setPaused] = useState(false);
+  const counts = new Map();
+  let total = 0;
+  for (const [model, count] of Object.entries(pendingByModel || {})) {
+    if (count <= 0) continue;
+    const id = model.match(/ \(([^()]+)\)$/)?.[1].toLowerCase() || "unknown";
+    counts.set(id, (counts.get(id) || 0) + count);
+    total += count;
+  }
+
   const lastId = lastProvider.toLowerCase();
-  const errorId = errorProvider.toLowerCase();
-  // ponytail: use fixed radial slots where labels fit, and branches for larger maps.
-  const radial = providers.length <= SLOTS.length;
-  const routes = providers.map((item, index) => {
-    const id = item.provider.toLowerCase();
-    const config = AI_PROVIDERS[item.provider];
+  const connected = new Map(providers.map((item) => [item.provider.toLowerCase(), item]));
+  const visible = new Set([...counts.keys(), ...(lastId ? [lastId] : [])]);
+  const ids = [...visible].sort();
+  // ponytail: keep fixed radial slots where labels fit, then stack instead of solving collisions.
+  const radial = ids.length <= SLOTS.length;
+  const routes = ids.map((id, index) => {
+    const item = connected.get(id);
+    const config = AI_PROVIDERS[id];
+    const count = counts.get(id) || 0;
     return {
-      item,
-      slot: radial ? SLOTS[index] : null,
-      name: (config?.name !== item.provider && config?.name) || item.nodeName || item.name || item.provider,
-      status: activeProviders.has(id) ? "active" : id === errorId ? "error" : id === lastId ? "last" : "idle",
+      id,
+      slot: SLOTS[index],
+      count,
+      status: count ? "active" : "last",
+      color: config?.color || "var(--color-info)",
+      name: item?.nodeName || config?.name || item?.name || (id === "unknown" ? "Unknown provider" : id),
+      initials: config?.textIcon || id.slice(0, 2).toUpperCase(),
     };
   });
-  const activeCount = routes.filter(({ status }) => status === "active").length;
-  const midpoint = Math.floor(routes.length / 2);
 
   return (
-    <section aria-labelledby={headingId} className="flex min-h-64 min-w-0 flex-col rounded-2xl border border-border bg-surface">
-      <header className="border-b border-border px-4 py-3.5 sm:px-5">
-        <h2 id={headingId} className="text-sm font-semibold text-text-main">Provider routes</h2>
-        <p className="mt-0.5 text-xs text-text-muted">Live status, independent of the selected period.</p>
-      </header>
-      {loading || failed || providers.length === 0 ? (
-        <p role={loading ? "status" : failed ? "alert" : undefined} className="my-auto px-4 py-8 text-center text-sm text-text-muted">
-          {loading ? "Loading provider routes…" : failed ? "Could not load provider routes." : "No providers connected."}
-        </p>
-      ) : (
-        <div className={styles.frame}>
-          <div className={`${styles.map} ${radial ? styles.radial : ""}`}>
-            {radial && (
-              <svg aria-hidden="true" className={styles.links} viewBox="0 0 300 300" preserveAspectRatio="none">
-                {routes.map(({ item, slot: [col, row], status }) => (
-                  <line key={item.provider} data-status={status} className={STATUS[status].color} x1="150" y1="150" x2={col * 100 - 50} y2={row * 100 - 50} vectorEffect="non-scaling-stroke" />
-                ))}
-              </svg>
-            )}
-            <div className={styles.router}>
-              <Image src="/favicon.svg" alt="" width={22} height={22} />
-              <span className="text-sm font-semibold">9Router</span>
-              <span className="text-xs tabular-nums text-text-muted">{activeCount} active / {routes.length} {routes.length === 1 ? "route" : "routes"}</span>
-            </div>
-            <Branch routes={routes.slice(0, midpoint)} side="left" />
-            <Branch routes={routes.slice(midpoint)} side="right" />
-          </div>
+    <section aria-labelledby={headingId} className="flex min-h-56 min-w-0 flex-col rounded-2xl border border-border bg-surface">
+      <header className="flex flex-wrap items-center justify-between gap-x-3 border-b border-border px-4 py-2 sm:px-5">
+        <div className="py-1">
+          <h2 id={headingId} className="text-sm font-semibold text-text-main">Provider routes</h2>
+          <p className="mt-0.5 text-xs text-text-muted">Live traffic, independent of the selected period.</p>
         </div>
-      )}
+        {routes.length > 0 && (
+          <button type="button" className={styles.motionButton} onClick={() => setPaused(!paused)}>
+            {paused ? "Resume motion" : "Pause motion"}
+          </button>
+        )}
+      </header>
+      <div className={styles.frame}>
+        <div className={`${styles.map} ${radial && routes.length ? styles.radial : ""}`} data-spread={routes.length > 2} data-paused={paused}>
+          <div className={styles.router}>
+            <Image src="/favicon.svg" alt="" width={28} height={28} />
+            <div>
+              <span className="block text-sm font-semibold text-text-main">9Router</span>
+              <span className={styles.total}>{numbers.format(total)} concurrent total</span>
+            </div>
+          </div>
+          {radial && routes.length > 0 && (
+            <svg aria-hidden="true" className={styles.radialLinks} viewBox={`0 0 300 ${routes.length > 2 ? 300 : 100}`} preserveAspectRatio="none">
+              {routes.map(({ id, status, color, slot: [col, row] }) => {
+                const center = routes.length > 2 ? 150 : 50;
+                const points = { x1: 150, y1: center, x2: col * 100 - 50, y2: routes.length > 2 ? row * 100 - 50 : center };
+                return (
+                  <g key={id} data-status={status} style={{ "--route-color": color }}>
+                    <line className={styles.rail} {...points} vectorEffect="non-scaling-stroke" />
+                    <line className={styles.signal} {...points} pathLength="100" vectorEffect="non-scaling-stroke" />
+                  </g>
+                );
+              })}
+            </svg>
+          )}
+          {routes.length ? (
+            <ul role="list" aria-label="Visible provider routes" className={styles.routes}>
+              {routes.map(({ id, name, count, status, color, initials, slot }) => (
+                <li key={id} data-status={status} className={styles.route} style={{ "--route-color": color, "--slot": slot && `${routes.length > 2 ? slot[1] : 1} / ${slot[0]}` }}>
+                  <svg aria-hidden="true" data-status={status} className={styles.branchLink} viewBox="0 0 28 100" preserveAspectRatio="none">
+                    <path className={styles.branchTail} d="M 1 50 V 100" vectorEffect="non-scaling-stroke" />
+                    <path className={styles.rail} d="M 1 0 V 38 Q 1 50 11 50 H 28" vectorEffect="non-scaling-stroke" />
+                    <path className={styles.signal} d="M 1 0 V 38 Q 1 50 11 50 H 28" pathLength="100" vectorEffect="non-scaling-stroke" />
+                  </svg>
+                  <div className={styles.node}>
+                    <span aria-hidden="true" className={styles.icon}>
+                      <ProviderIcon providerId={id} alt="" size={20} fallbackText={initials} />
+                    </span>
+                    <div className="min-w-0">
+                      <span className="block break-words text-sm font-semibold text-text-main">{name}</span>
+                      <span className="flex flex-wrap items-center gap-x-2 text-xs font-medium">
+                        <span className={count ? "text-success" : "text-warning"}>{count ? "Active" : "Last used"}</span>
+                        <span className="tabular-nums text-text-muted">{numbers.format(count)} concurrent</span>
+                      </span>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p role={loading ? "status" : undefined} className="px-2 pb-1 pt-4 text-center text-xs text-text-muted">
+              {loading ? "Loading provider routes…" : "No active or recently used providers."}
+            </p>
+          )}
+        </div>
+        {failed && <p role="status" className="px-2 pt-2 text-center text-xs text-text-muted">Connected provider names could not be loaded.</p>}
+      </div>
     </section>
   );
 });

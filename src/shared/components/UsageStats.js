@@ -274,7 +274,7 @@ export default function UsageStats({ period }) {
   // The stream's initial breakdown is all-time, not the selected period.
   const effectiveStats = (settled && result.data) || (period === "all" ? live?.stats : null);
   const recentRequests = live?.recentRequests ?? effectiveStats?.recentRequests ?? EMPTY;
-  const activeRequests = live?.activeRequests ?? effectiveStats?.activeRequests ?? EMPTY;
+  const pendingByModel = live?.pendingByModel ?? effectiveStats?.pending?.byModel;
 
   // Compute active table data
   const activeTableConfig = useMemo(() => {
@@ -415,16 +415,14 @@ export default function UsageStats({ period }) {
               providers={providers ?? EMPTY}
               loading={!providers && !providerError}
               failed={providerError}
-              activeRequests={activeRequests}
+              pendingByModel={pendingByModel}
               lastProvider={recentRequests[0]?.provider || ""}
-              errorProvider={live?.errorProvider ?? effectiveStats.errorProvider ?? ""}
             />
             <RecentRequests requests={recentRequests} />
           </div>
           <LiveStats
             requests={recentRequests}
-            pending={effectiveStats.pending || {}}
-            activeRequests={activeRequests}
+            pendingByModel={pendingByModel}
           />
         </div>
 

@@ -5,56 +5,39 @@
 
 .map {
   position: relative;
-  --rail: color-mix(in srgb, var(--color-text-muted) 55%, var(--color-surface));
-  --connector: 1rem;
   display: grid;
-}
-
-.links { display: none; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .route[data-status="active"] .node {
-    animation: route-arrive 240ms ease-out;
-  }
-  .route[data-status="active"]::after,
-  .links line[data-status="active"] {
-    animation: route-signal 1.2s ease-in-out 3;
-  }
-}
-
-@keyframes route-arrive {
-  from { opacity: 0.65; transform: translateY(3px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes route-signal {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.4; }
+  min-width: 0;
 }
 
 .router,
 .node {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 0.625rem;
   min-width: 0;
+  padding: 0.625rem;
   border: 1px solid var(--color-border);
   border-radius: 0.75rem;
-  padding: 0.625rem;
-  background: var(--color-surface);
 }
 
 .router {
-  flex-wrap: wrap;
-  border-color: color-mix(in srgb, var(--color-primary) 42%, var(--color-border));
+  justify-self: start;
+  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
   background: var(--color-bg-alt);
 }
 
-.router > :last-child { margin-inline-start: auto; }
+.total {
+  display: block;
+  color: var(--color-info);
+  font-size: 0.75rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
 
-.branch {
+.routes {
   display: grid;
-  min-width: 0;
   margin: 0;
   padding: 0 0 0 0.75rem;
   list-style: none;
@@ -63,107 +46,119 @@
 .route {
   position: relative;
   min-width: 0;
-  padding-block: 0.25rem;
-  padding-inline-start: var(--connector);
+  padding: 0.375rem 0 0.375rem 28px;
 }
 
-.route::before,
-.route::after {
-  content: "";
+.node {
+  height: 100%;
+  border-color: color-mix(in srgb, var(--route-color) 48%, var(--color-border));
+  background: color-mix(in srgb, var(--route-color) 8%, var(--color-surface));
+}
+
+.icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  border-radius: 0.5rem;
+  background: var(--color-surface);
+}
+
+.radialLinks { display: none; }
+
+.branchLink {
   position: absolute;
-  inset-inline-start: 0;
+  inset: 0 auto 0 0;
+  width: 28px;
+  height: 100%;
+  overflow: visible;
   pointer-events: none;
 }
 
-.route[data-status="active"]::after {
-  height: 2px;
-  background: linear-gradient(to right, var(--color-primary), #22d3ee);
+.branchTail,
+.rail,
+.signal {
+  fill: none;
+  stroke-linecap: round;
 }
 
-.route[data-status="active"] .node {
-  border-color: currentColor;
-  background: color-mix(in srgb, currentColor 7%, var(--color-surface));
+.branchTail {
+  stroke: var(--color-border);
+  stroke-width: 2;
 }
 
-.route::before {
-  inset-block: 0;
-  width: 1px;
-  background: var(--rail);
+.route:last-child .branchTail { display: none; }
+
+.rail {
+  stroke: color-mix(in srgb, var(--route-color) 75%, var(--color-border));
+  stroke-width: 2;
 }
 
-.route::after {
-  inset-block-start: 50%;
-  width: var(--connector);
-  height: 1px;
-  background: currentColor;
+[data-status="active"] > .rail { stroke-width: 2.75; }
+
+.signal {
+  opacity: 0;
+  stroke: color-mix(in srgb, var(--route-color) 62%, white);
+  stroke-width: 3.5;
+  stroke-dasharray: 14 19.3333;
 }
 
-.right > .route:last-child::before { inset-block-end: 50%; }
+[data-status="last"] > .signal { stroke-width: 2.75; }
 
-@container (min-width: 29rem) {
-  .map {
-    grid-template-areas: "left router right";
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+.motionButton {
+  display: none;
+  min-height: 44px;
+  padding-inline: 0.5rem;
+  border-radius: 0.5rem;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.motionButton:hover { background: var(--color-bg-alt); }
+.motionButton:focus-visible { outline: 2px solid var(--color-primary); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .motionButton { display: inline-block; }
+
+  .map:not([data-paused="true"]) .signal {
+    opacity: 1;
+    animation: route-flow 1.1s linear infinite;
+  }
+
+  .map:not([data-paused="true"]) [data-status="last"] > .signal { animation-duration: 2s; }
+}
+
+@keyframes route-flow {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -33.3333; }
+}
+
+@container (min-width: 27rem) {
+  .radial {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: minmax(6rem, 1fr);
     align-items: center;
   }
 
-  .router {
-    grid-area: router;
+  .radial[data-spread="true"] { grid-template-rows: repeat(3, minmax(6rem, 1fr)); }
+
+  .radial .router {
+    grid-area: 1 / 2;
+    justify-self: center;
     flex-direction: column;
     gap: 0.25rem;
-    padding: 0.75rem;
     text-align: center;
   }
 
-  .router > :last-child { margin-inline-start: 0; }
+  .radial[data-spread="true"] .router { grid-row: 2; }
+  .radial .routes { display: contents; }
+  .radial .route { grid-area: var(--slot); padding: 0.375rem; }
+  .radial .node { min-height: 4rem; }
+  .radial .branchLink { display: none; }
 
-  .branch {
-    position: relative;
-    padding-inline: var(--connector) 0;
-  }
-
-  .branch::before {
-    content: "";
-    position: absolute;
-    inset-block-start: 50%;
-    inset-inline-start: 0;
-    width: var(--connector);
-    height: 1px;
-    background: var(--rail);
-  }
-
-  .left { grid-area: left; direction: rtl; }
-  .left .node { direction: ltr; }
-  .left .route[data-status="active"]::after { transform: scaleX(-1); }
-  .right { grid-area: right; }
-  .route:first-child::before { inset-block-start: 50%; }
-  .route:last-child::before { inset-block-end: 50%; }
-
-  .radial {
-    grid-template-areas: none;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-rows: repeat(3, minmax(6rem, 1fr));
-    align-items: stretch;
-  }
-  .radial .router {
-    grid-area: 2 / 2;
-    align-self: center;
-    position: relative;
-    z-index: 1;
-    justify-self: center;
-  }
-  .radial .branch { display: contents; }
-  .radial .route {
-    grid-area: var(--slot);
-    align-self: center;
-    padding: 0.5rem 0.375rem;
-    direction: ltr;
-  }
-  .radial .branch::before,
-  .radial .route::before,
-  .radial .route::after { display: none; }
-  .radial .node { position: relative; z-index: 1; min-height: 4rem; }
-  .radial .links {
+  .radial .radialLinks {
     display: block;
     position: absolute;
     inset: 0;
@@ -171,6 +166,4 @@
     height: 100%;
     pointer-events: none;
   }
-  .links line { stroke: currentColor; stroke-width: 1.5; }
-  .links line[data-status="active"] { stroke-width: 2.5; stroke: #22b8cf; }
 }

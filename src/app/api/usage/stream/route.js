@@ -90,8 +90,8 @@ export async function GET(request) {
   const pushEvents = async () => {
     if (state.closed) return;
     try {
-      const { activeRequests, recentRequests, errorProvider } = await getActiveRequests();
-      enqueue({ type: "events", activeRequests, recentRequests, errorProvider });
+      const { activeRequests, recentRequests, errorProvider, pendingByModel } = await getActiveRequests();
+      enqueue({ type: "events", activeRequests, recentRequests, errorProvider, pendingByModel });
     } catch {
       cleanup();
     }

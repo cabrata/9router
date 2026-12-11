@@ -25,8 +25,9 @@ try {
     };
   });
   let failStats = false;
+  const pendingByModel = { "chat (ANTHROPIC)": 2, "reasoning (anthropic)": 3, "flash (gemini)": 1 };
   const group = (model) => ({ rawModel: model, provider: "openai", requests: 1, promptTokens: 42, completionTokens: 4, cost: 0.1 });
-  const breakdown = (period) => ({ byModel: { example: group(`${period}-only-model`) }, byProvider: {}, pending: {} });
+  const breakdown = (period) => ({ byModel: { example: group(`${period}-only-model`) }, byProvider: {}, pending: { byModel: pendingByModel } });
   await page.route("**/api/providers", (route) => route.fulfill({ json: { connections: ["openai", "anthropic", "gemini"].map((provider) => ({ provider, isActive: true })) } }));
   await page.route("**/api/provider-nodes", (route) => route.fulfill({ json: { nodes: [] } }));
   await page.route("**/api/usage/stats?*", (route) => {
@@ -35,7 +36,7 @@ try {
   });
   await page.route("**/api/usage/stream?*", (route) => {
     const period = new URL(route.request().url()).searchParams.get("period");
-    const payload = { type: "stats", period, stats: breakdown("all"), activeRequests: [{ provider: "ANTHROPIC" }], recentRequests: recent, errorProvider: "GEMINI", summary: { totalRequests: 1 } };
+    const payload = { type: "stats", period, stats: breakdown("all"), recentRequests: recent, summary: { totalRequests: 1 } };
     return route.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify(payload)}\n\n` });
   });
   await page.route("**/api/usage/chart?*", (route) => route.fulfill({ json: [
@@ -45,25 +46,40 @@ try {
 
   await page.goto("/dashboard/usage");
   const routes = page.getByRole("region", { name: "Provider routes" });
-  await routes.getByText("1 active / 4 routes").waitFor();
-  for (const status of ["Active", "Error", "Last used", "Idle"]) await routes.getByText(status, { exact: true }).waitFor();
+  const initialTotal = routes.getByText("6 concurrent total", { exact: true });
+  await initialTotal.waitFor();
+  assert.equal(await routes.getByRole("listitem").count(), 3);
+  assert.equal(await routes.getByText("Active", { exact: true }).count(), 2);
+  await routes.getByRole("listitem").filter({ hasText: "Anthropic" }).getByText("5 concurrent", { exact: true }).waitFor();
+  const lastRoute = routes.getByRole("listitem").filter({ hasText: "OpenAI" });
+  await lastRoute.getByText("Last used", { exact: true }).waitFor();
+  await lastRoute.getByText("0 concurrent", { exact: true }).waitFor();
+  assert.equal(await routes.getByText("Idle", { exact: true }).count(), 0);
   assert.equal(await routes.locator("animateMotion, filter, .react-flow").count(), 0);
   const position = async (label) => routes.getByText(label, { exact: true }).evaluate((el) => {
     const { x, y } = el.getBoundingClientRect();
     return { x, y };
   });
-  assert.ok((await position("OpenAI")).x < (await position("9Router")).x);
-  assert.ok((await position("Anthropic")).x > (await position("9Router")).x);
-  assert.ok((await position("Gemini")).y < (await position("9Router")).y);
-  assert.equal(await routes.locator('svg line').count(), 4);
-  const activeLine = routes.locator('svg line[data-status="active"]');
+  assert.ok((await position("Anthropic")).x < (await position("9Router")).x);
+  assert.ok((await position("Gemini")).x > (await position("9Router")).x);
+  assert.ok((await position("OpenAI")).y < (await position("9Router")).y);
+  assert.equal(await routes.locator('svg line[pathLength="100"]').count(), 3);
+  const activeLine = routes.locator('svg g[data-status="active"] line[pathLength="100"]').first();
+  assert.equal(await activeLine.getAttribute("x1"), "150");
+  assert.equal(await activeLine.getAttribute("x2"), "50");
   assert.equal(await activeLine.evaluate((el) => getComputedStyle(el).animationName), "none");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const motion = await activeLine.evaluate((el) => {
     const style = getComputedStyle(el);
-    return [style.animationDuration, style.animationIterationCount];
+    const frames = el.getAnimations()[0].effect.getKeyframes();
+    return [style.animationDuration, style.animationIterationCount, ...frames.map((frame) => parseFloat(frame.strokeDashoffset))];
   });
-  assert.deepEqual(motion, ["1.2s", "3"]);
+  assert.deepEqual(motion, ["1.1s", "infinite", 0, -33.3333]);
+  const pause = routes.getByRole("button", { name: "Pause motion" });
+  await pause.press("Enter");
+  assert.equal(await activeLine.evaluate((el) => getComputedStyle(el).animationName), "none");
+  await routes.getByRole("button", { name: "Resume motion" }).press("Enter");
+  assert.notEqual(await activeLine.evaluate((el) => getComputedStyle(el).animationName), "none");
   const recentTable = page.getByRole("region", { name: "Recent requests", exact: true });
   const okRow = recentTable.getByRole("row").filter({ hasText: "example-model" });
   const errorRow = recentTable.getByRole("row").filter({ hasText: "failed-example" });
@@ -81,23 +97,27 @@ try {
     [await totalsCounter.elementHandle(), 1, 20],
     [await liveCounter.elementHandle(), 50, 150],
   ];
-  const emitUsage = (totalRequests, promptTokens) => page.evaluate(({ totalRequests, promptTokens, recent }) => {
+  const emitUsage = (totalRequests, promptTokens, pending) => page.evaluate(({ totalRequests, promptTokens, recent, pending }) => {
     const send = (payload) => window.usageStream.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(payload) }));
     send({ type: "summary", period: "today", summary: { totalRequests } });
-    send({ type: "events", activeRequests: [{ provider: "ANTHROPIC" }], recentRequests: [{ ...recent[0], promptTokens }, recent[1]], errorProvider: "GEMINI" });
-  }, { totalRequests, promptTokens, recent });
-  await emitUsage(20, 142);
+    send({ type: "events", pendingByModel: pending, recentRequests: [{ ...recent[0], promptTokens }, recent[1]] });
+  }, { totalRequests, promptTokens, recent, pending });
+  await emitUsage(20, 142, { "chat (anthropic)": 2 });
   await Promise.all(counters.map((args) => page.waitForFunction(([el, from, to]) => {
     const n = Number(el.textContent);
     return n > from && n < to;
   }, args, { timeout: 2_000 })));
   await totalsCounter.getByText("20", { exact: true }).waitFor();
   await liveCounter.getByText("150", { exact: true }).waitFor();
+  await routes.getByText("2 concurrent total", { exact: true }).waitFor();
+  assert.equal(await routes.getByText("Gemini", { exact: true }).count(), 0);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await emitUsage(30, 242);
+  await emitUsage(30, 242, {});
   await page.getByRole("definition").locator(".sr-only", { hasText: /^30$/ }).waitFor({ state: "attached" });
   assert.equal(await totalsCounter.textContent(), "30");
   assert.equal(await liveCounter.textContent(), "250");
+  await routes.getByText("0 concurrent total", { exact: true }).waitFor();
+  assert.equal(await routes.getByRole("listitem").count(), 1);
   await page.getByRole("table").filter({ hasText: "today-only-model" }).waitFor();
   await page.getByLabel("Period", { exact: true }).selectOption("7d");
   await page.getByRole("table").filter({ hasText: "7d-only-model" }).waitFor();
@@ -118,7 +138,7 @@ try {
   await page.getByRole("alert").filter({ hasText: "Could not load usage statistics" }).waitFor();
   failStats = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await routes.getByText("1 active / 4 routes").waitFor();
+  await initialTotal.waitFor();
 
   await page.getByRole("button", { name: "Details", exact: true }).click();
   await page.waitForURL("**/dashboard/usage?tab=details");
@@ -126,7 +146,7 @@ try {
   await page.getByRole("button", { name: "Clear Filters" }).click();
   assert.equal(await page.getByLabel("Start Date").inputValue(), "");
   await page.getByRole("button", { name: "Overview", exact: true }).click();
-  await routes.getByText("1 active / 4 routes").waitFor();
+  await initialTotal.waitFor();
   for (const width of [1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -139,8 +159,14 @@ try {
       assert.deepEqual(overflow, [], `horizontal overflow at ${width}px`);
     }
   }
-  assert.ok((await position("OpenAI")).y > (await position("9Router")).y);
-  assert.ok((await position("Gemini")).y > (await position("OpenAI")).y);
+  assert.ok((await position("Anthropic")).y > (await position("9Router")).y);
+  assert.ok((await position("OpenAI")).y > (await position("Gemini")).y);
+  const mobileLine = routes.locator('li[data-status="active"] path[pathLength="100"]').first();
+  assert.notEqual(await mobileLine.evaluate((el) => getComputedStyle(el).stroke), "none");
+  assert.equal(await mobileLine.evaluate((el) => getComputedStyle(el).animationName), "none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  assert.notEqual(await mobileLine.evaluate((el) => getComputedStyle(el).animationName), "none");
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const trigger = page.getByRole("button", { name: "Open navigation" });
   await trigger.focus();
   await page.keyboard.press("Enter");

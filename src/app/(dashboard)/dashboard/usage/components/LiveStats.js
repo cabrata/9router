@@ -36,7 +36,7 @@ Stat.propTypes = {
  * Live secondary stats derived from the recent-request window (same feed as
  * Recent Requests). Window-scoped, not period totals.
  */
-export default function LiveStats({ requests = [], pending = {}, activeRequests = [] }) {
+export default function LiveStats({ requests = [], pendingByModel }) {
   const stats = useMemo(() => {
     const list = Array.isArray(requests) ? requests : [];
     let prompt = 0, output = 0, cached = 0, cost = 0, errors = 0;
@@ -49,7 +49,7 @@ export default function LiveStats({ requests = [], pending = {}, activeRequests 
       if (!ok) errors++;
     }
     const totalIn = prompt + output;
-    const pendingCount = Object.values(pending?.byModel || {}).reduce((s, n) => s + (n || 0), 0);
+    const pendingCount = Object.values(pendingByModel || {}).reduce((s, n) => s + (n || 0), 0);
     return {
       requests: list.length,
       totalIn,
@@ -59,9 +59,9 @@ export default function LiveStats({ requests = [], pending = {}, activeRequests 
       cost,
       costPerReq: list.length ? cost / list.length : 0,
       failRate: list.length ? (errors / list.length) * 100 : 0,
-      pendingCount: pendingCount || activeRequests.length,
+      pendingCount,
     };
-  }, [requests, pending, activeRequests]);
+  }, [requests, pendingByModel]);
 
   return (
     <Card className="min-w-0" padding="sm">
@@ -92,6 +92,5 @@ export default function LiveStats({ requests = [], pending = {}, activeRequests 
 
 LiveStats.propTypes = {
   requests: PropTypes.array,
-  pending: PropTypes.object,
-  activeRequests: PropTypes.array,
+  pendingByModel: PropTypes.object,
 };
