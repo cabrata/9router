@@ -2,7 +2,13 @@ const http = require("http");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
+const { isIP } = require("net");
 const { pathToFileURL } = require("url");
+
+const normalizeIp = (ip) => ip.startsWith("::ffff:") && isIP(ip.slice(7)) === 4 ? ip.slice(7) : ip;
+// Exact peers only. The edge proxy must overwrite both forwarding headers.
+const trustedProxies = new Set(["127.0.0.1", "::1", ...(process.env.NINEROUTER_TRUSTED_PROXIES || "").split(",")]
+  .map((ip) => normalizeIp(ip.trim())).filter((ip) => isIP(ip)));
 
 const origCreate = http.createServer.bind(http);
 
@@ -46,9 +52,7 @@ function startBackgroundTokenRefreshFromCustomServer() {
     });
 }
 
-// Wrap Next standalone HTTP server: derive client IP from the TCP socket
-// (unspoofable) and strip client-supplied forwarding headers so downstream
-// rate-limiting keys on the real peer address instead of attacker-controlled XFF.
+// Trust forwarded IPs only from known TCP peers, then stamp headers for Next.
 http.createServer = (...args) => {
   const handler = args.find((a) => typeof a === "function");
   const rest = args.filter((a) => typeof a !== "function");
@@ -57,12 +61,10 @@ http.createServer = (...args) => {
     const socketIp = req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : "";
     const xff = req.headers["x-forwarded-for"];
     const xRealIp = req.headers["x-real-ip"];
-    const viaProxy = !!(xff || xRealIp);
-    const isLoopbackProxy = socketIp === "127.0.0.1" || socketIp === "::1" || socketIp === "::ffff:127.0.0.1";
-    // Trust forwarding headers only when the TCP peer is a local reverse proxy.
-    // Direct/public sockets remain keyed by the unspoofable peer address.
-    const proxyIp = xRealIp || (xff ? String(xff).split(",")[0].trim() : "");
-    const ip = isLoopbackProxy && proxyIp ? proxyIp : socketIp;
+    const viaProxy = trustedProxies.has(normalizeIp(socketIp)) && !!(xff || xRealIp);
+    const proxyIp = typeof xRealIp === "string" ? xRealIp.trim()
+      : typeof xff === "string" ? xff.split(",")[0].trim() : "";
+    const ip = viaProxy && isIP(proxyIp) ? normalizeIp(proxyIp) : socketIp;
     delete req.headers["x-9r-real-ip"];
     delete req.headers["x-forwarded-for"];
     delete req.headers["x-9r-via-proxy"];

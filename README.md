@@ -1280,6 +1280,8 @@ pm2 save
 pm2 startup
 ```
 
+For a reverse proxy on a separate host, set `NINEROUTER_TRUSTED_PROXIES` to its exact TCP source IP (comma-separated for multiple proxies). Set it in the service environment before starting 9Router. The proxy must overwrite both `X-Real-IP` and `X-Forwarded-For` with the verified client IP, not pass through client-supplied values.
+
 ### Docker
 
 Published images (multi-platform `linux/amd64` + `linux/arm64`):
