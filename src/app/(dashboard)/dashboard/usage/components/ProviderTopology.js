@@ -13,12 +13,14 @@ const STATUS = {
   idle: { label: "Idle", color: "text-text-muted" },
 };
 
+const SLOTS = [[1, 2], [3, 2], [2, 1], [2, 3], [1, 1], [3, 1], [1, 3], [3, 3]];
+
 function Branch({ routes, side }) {
   if (!routes.length) return null;
   return (
-    <ul aria-label={`${side === "left" ? "First" : "More"} provider routes`} className={`${styles.branch} ${styles[side]}`}>
-      {routes.map(({ item, name, status }) => (
-        <li key={item.provider} data-status={status} className={`${styles.route} ${STATUS[status].color}`}>
+    <ul role="list" aria-label={`${side === "left" ? "First" : "More"} provider routes`} className={`${styles.branch} ${styles[side]}`}>
+      {routes.map(({ item, name, status, slot }) => (
+        <li key={item.provider} data-status={status} className={`${styles.route} ${STATUS[status].color}`} style={slot ? { "--slot": `${slot[1]} / ${slot[0]}` } : undefined}>
           <div className={styles.node}>
             <span aria-hidden="true" className="shrink-0">
               <ProviderIcon providerId={item.provider} alt="" size={20} fallbackText={AI_PROVIDERS[item.provider]?.textIcon || item.provider.slice(0, 2).toUpperCase()} />
@@ -39,11 +41,14 @@ export default memo(function ProviderTopology({ providers, activeRequests, lastP
   const activeProviders = new Set(activeRequests.map(({ provider }) => provider?.toLowerCase()));
   const lastId = lastProvider.toLowerCase();
   const errorId = errorProvider.toLowerCase();
-  const routes = providers.map((item) => {
+  // ponytail: use fixed radial slots where labels fit, and branches for larger maps.
+  const radial = providers.length <= SLOTS.length;
+  const routes = providers.map((item, index) => {
     const id = item.provider.toLowerCase();
     const config = AI_PROVIDERS[item.provider];
     return {
       item,
+      slot: radial ? SLOTS[index] : null,
       name: (config?.name !== item.provider && config?.name) || item.nodeName || item.name || item.provider,
       status: activeProviders.has(id) ? "active" : id === errorId ? "error" : id === lastId ? "last" : "idle",
     };
@@ -63,7 +68,14 @@ export default memo(function ProviderTopology({ providers, activeRequests, lastP
         </p>
       ) : (
         <div className={styles.frame}>
-          <div className={styles.map}>
+          <div className={`${styles.map} ${radial ? styles.radial : ""}`}>
+            {radial && (
+              <svg aria-hidden="true" className={styles.links} viewBox="0 0 300 300" preserveAspectRatio="none">
+                {routes.map(({ item, slot: [col, row], status }) => (
+                  <line key={item.provider} data-status={status} className={STATUS[status].color} x1="150" y1="150" x2={col * 100 - 50} y2={row * 100 - 50} vectorEffect="non-scaling-stroke" />
+                ))}
+              </svg>
+            )}
             <div className={styles.router}>
               <Image src="/favicon.svg" alt="" width={22} height={22} />
               <span className="text-sm font-semibold">9Router</span>

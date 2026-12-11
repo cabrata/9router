@@ -42,7 +42,18 @@ try {
     return { x, y };
   });
   assert.ok((await position("OpenAI")).x < (await position("9Router")).x);
-  assert.ok((await position("Gemini")).x > (await position("9Router")).x);
+  assert.ok((await position("Anthropic")).x > (await position("9Router")).x);
+  assert.ok((await position("Gemini")).y < (await position("9Router")).y);
+  assert.equal(await routes.locator('svg line').count(), 4);
+  const activeLine = routes.locator('svg line[data-status="active"]');
+  assert.equal(await activeLine.evaluate((el) => getComputedStyle(el).animationName), "none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const motion = await activeLine.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return [style.animationDuration, style.animationIterationCount];
+  });
+  assert.deepEqual(motion, ["1.2s", "3"]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByRole("table").filter({ hasText: "today-only-model" }).waitFor();
   await page.getByLabel("Period", { exact: true }).selectOption("7d");
   await page.getByRole("table").filter({ hasText: "7d-only-model" }).waitFor();
