@@ -74,7 +74,7 @@ StatCard.propTypes = {
 export default function OverviewCards({ stats }) {
   return (
     <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 sm:gap-4">
-      <StatCard label="Total Requests" value={stats.totalRequests} format={fmt} />
+      <StatCard label="Total Requests" value={stats.totalRequests} format={fmt} className="text-text-main" />
       <StatCard label="Total Input Tokens" value={stats.totalPromptTokens} format={fmt} className="text-primary" />
       <StatCard label="Cached Tokens" value={stats.totalCachedTokens} format={fmt} className="text-info" />
       <StatCard label="Output Tokens" value={stats.totalCompletionTokens} format={fmt} className="text-success" />

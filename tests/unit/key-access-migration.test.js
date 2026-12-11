@@ -46,12 +46,33 @@ afterEach(() => {
 });
 
 describe("apiKeys access columns: upgrade from the previous schema", () => {
+  it("adds upstream quota columns to a v3 fork DB without changing existing key limits", async () => {
+    writeLegacyDb(tempDir);
+    const old = new DatabaseSync(path.join(tempDir, "db", "data.sqlite"));
+    old.exec(`
+      UPDATE _meta SET value = '3' WHERE key = 'backupSchemaVersion';
+      ALTER TABLE apiKeys ADD COLUMN expiredAt TEXT;
+      ALTER TABLE apiKeys ADD COLUMN limitConcurrent INTEGER DEFAULT 0;
+      ALTER TABLE apiKeys ADD COLUMN rpm INTEGER DEFAULT 0;
+      UPDATE apiKeys SET expiredAt = '2020-01-01T00:00:00.000Z', limitConcurrent = 2, rpm = 15 WHERE id = 'k1';
+    `);
+    old.close();
+
+    const { db } = await boot();
+    expect(await db.getApiKeyById("k1")).toMatchObject({
+      expiredAt: "2020-01-01T00:00:00.000Z", limitConcurrent: 2, rpm: 15,
+      note: null, limit: null, expiresAt: null,
+    });
+    expect(await db.validateApiKey("sk-legacy-one")).toBe(false);
+    expect(fs.readdirSync(path.join(tempDir, "db", "backups")).some((d) => d.startsWith("schema-3-to-4"))).toBe(true);
+  });
+
   it("adds the columns, keeps every row, and reads every existing key as unrestricted", async () => {
     writeLegacyDb(tempDir);
     const { db, adapter } = await boot();
 
     const cols = adapter.all(`PRAGMA table_info(apiKeys)`).map((c) => c.name);
-    expect(cols).toEqual(expect.arrayContaining(["accessRestricted", "accessAllow"]));
+    expect(cols).toEqual(expect.arrayContaining(["accessRestricted", "accessAllow", "note"]));
 
     const keys = await db.getApiKeys();
     expect(keys.map((k) => [k.id, k.name, k.isActive, k.access])).toEqual([
@@ -62,8 +83,9 @@ describe("apiKeys access columns: upgrade from the previous schema", () => {
     expect((await db.getApiKeyByKey("sk-legacy-one")).access.restricted).toBe(false);
 
     // The schema bump took the pre-change safety backup.
+    const { SCHEMA_VERSION } = await import("@/lib/db/schema.js");
     const backups = fs.readdirSync(path.join(tempDir, "db", "backups"));
-    expect(backups.some((d) => d.startsWith("schema-1-to-2"))).toBe(true);
+    expect(backups.some((d) => d.startsWith(`schema-1-to-${SCHEMA_VERSION}`))).toBe(true);
   });
 
   it("persists access through update, new keys default to unrestricted", async () => {

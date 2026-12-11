@@ -34,6 +34,74 @@ afterAll(() => {
 });
 
 describe("API key expiration and request limits", () => {
+  it("attributes usage to the same key used for quota checks across auth formats", async () => {
+    const { extractApiKey } = await import("@/sse/services/auth.js");
+    const { getKeyAccessContext } = await import("@/sse/services/keyAccess.js");
+    const { key } = await db.createApiKey("Auth formats", "test-machine", {
+      limit: { type: "tokens", value: 1, reset: "never" },
+    });
+    const base = "http://localhost/api/v1/chat/completions";
+    const requests = [
+      new Request(base, { headers: { "x-goog-api-key": key } }),
+      new Request(`${base}?key=${encodeURIComponent(key)}`),
+    ];
+    for (const request of requests) {
+      expect(extractApiKey(request)).toBe(key);
+      expect(await getKeyAccessContext(request)).toBeNull();
+    }
+    await db.saveRequestUsage({ provider: "openai", model: "gpt-4", apiKey: extractApiKey(requests[0]), tokens: { prompt_tokens: 1, completion_tokens: 0 }, status: "ok" });
+    for (const request of requests) {
+      expect((await getKeyAccessContext(request)).denied.status).toBe(429);
+    }
+  });
+
+  it("combines key metadata, quotas and request controls across API writes and backups", async () => {
+    const { GET, POST } = await import("@/app/api/keys/route.js");
+    const { PUT } = await import("@/app/api/keys/[id]/route.js");
+    const { checkKeyLimits } = await import("@/sse/services/keyAccess.js");
+    const { getAdapter } = await import("@/lib/db/driver.js");
+    const adapter = await getAdapter();
+    const json = (body) => new Request("http://localhost/api/keys", { method: "POST", body: JSON.stringify(body) });
+    const limit = { type: "tokens", value: 10, reset: "daily" };
+    const expiredAt = "2090-01-01T00:00:00.000Z";
+    const expiresAt = "2091-01-01T00:00:00.000Z";
+    const created = await POST(json({ name: "  Limited  ", note: " Initial ", limit, expiredAt, expiresAt, rpm: 30, limitConcurrent: 2 }));
+    expect(created.status).toBe(201);
+    const { id, key } = await created.json();
+    const ctx = { params: Promise.resolve({ id }) };
+    const change = { note: " Updated ", allowedModels: ["test/model"], allowedEndpoints: ["chat"] };
+    const updated = await PUT(json(change), ctx);
+    expect(updated.status).toBe(200);
+    const combined = { name: "Limited", note: "Updated", limit, expiredAt, expiresAt, rpm: 30, limitConcurrent: 2, allowedModels: change.allowedModels, allowedEndpoints: change.allowedEndpoints };
+    expect((await updated.json()).key).toMatchObject(combined);
+    expect((await PUT(json({ rpm: -1, limit }), ctx)).status).toBe(400);
+    expect((await PUT(json({ rpm: 40, limit: { ...limit, value: 0 } }), ctx)).status).toBe(400);
+
+    const now = new Date();
+    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toISOString();
+    adapter.run("INSERT INTO usageHistory(timestamp, apiKey, promptTokens, completionTokens, cost) VALUES (?, ?, 6, 4, 0.01), (?, ?, 90, 10, 5)", [now.toISOString(), key, yesterday, key]);
+    expect(await db.getApiKeyPeriodUsage(key, "daily", now)).toEqual({ tokens: 10, cost: 0.01 });
+    const listed = (await (await GET()).json()).keys.find((row) => row.id === id);
+    expect(listed).toMatchObject({
+      ...combined,
+      monitoring: { activeRequests: 0, queuedRequests: 0 },
+      limitStatus: { blocked: true, used: 10, expired: false, expiresAt: expiredAt },
+    });
+    const denied = await checkKeyLimits(listed, now);
+    expect(denied.status).toBe(429);
+    expect((await denied.json()).error.code).toBe("quota_exceeded");
+
+    const dump = await db.exportDb();
+    await db.importDb(dump);
+    expect(await db.getApiKeyById(id)).toMatchObject(combined);
+    expect(await db.validateApiKey(key)).toBe(true);
+    const past = "2020-01-01T00:00:00.000Z";
+    await db.updateApiKey(id, { expiresAt: past });
+    expect(await db.validateApiKey(key)).toBe(false);
+    await db.updateApiKey(id, { expiresAt: null, expiredAt: past });
+    expect(await db.validateApiKey(key)).toBe(false);
+  });
+
   it("validates, persists, exports, imports, and enforces expiration", async () => {
     expect(() => db.normalizeApiKeyLimits({ expiredAt: "tomorrow" })).toThrow(/ISO date-time/);
     expect(() => db.normalizeApiKeyLimits({ rpm: 1.5 })).toThrow(/integer/);

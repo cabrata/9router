@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { deleteApiKey, getApiKeyById, updateApiKey } from "@/lib/localDb";
 import { ENDPOINT_KINDS } from "@/lib/requestLog.js";
 import { validateKeyAccessInput } from "@/shared/utils/keyAccess.js";
-import { normalizeApiKeyLimits } from "@/lib/db/repos/apiKeysRepo.js";
+import { normalizeApiKeyLimits, normalizeApiKeyMetadata } from "@/lib/db/repos/apiKeysRepo.js";
 
 // GET /api/keys/[id] - Get single key
 export async function GET(request, { params }) {
@@ -24,7 +24,10 @@ export async function PUT(request, { params }) {
   try {
     const { id } = await params;
     const body = await request.json();
-    const { isActive, name, allowedModels, allowedEndpoints, access } = body;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Invalid key settings" }, { status: 400 });
+    }
+    const { isActive, allowedModels, allowedEndpoints, access } = body;
 
     const existing = await getApiKeyById(id);
     if (!existing) {
@@ -32,14 +35,10 @@ export async function PUT(request, { params }) {
     }
 
     const isStrList = (v) => Array.isArray(v) && v.length <= 1000 && v.every((s) => typeof s === "string" && s.length > 0 && s.length <= 300);
-    const updateData = {};
-    try { Object.assign(updateData, normalizeApiKeyLimits(body)); }
+    let updateData;
+    try { updateData = { ...normalizeApiKeyMetadata(body), ...normalizeApiKeyLimits(body) }; }
     catch (error) { return NextResponse.json({ error: error.message }, { status: 400 }); }
     if (isActive !== undefined) updateData.isActive = !!isActive;
-    if (name !== undefined) {
-      if (typeof name !== "string" || !name.trim()) return NextResponse.json({ error: "Invalid name" }, { status: 400 });
-      updateData.name = name.trim();
-    }
     if (allowedModels !== undefined) {
       if (!isStrList(allowedModels)) return NextResponse.json({ error: "allowedModels must be an array of strings" }, { status: 400 });
       updateData.allowedModels = [...new Set(allowedModels.map((s) => s.trim()).filter(Boolean))];
