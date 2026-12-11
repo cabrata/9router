@@ -79,7 +79,7 @@ export default memo(function ProviderTopology({ providers, pendingByModel, loadi
               {routes.map(({ id, name, count, color, initials, slot }) => (
                 <li key={id} className={styles.route} style={{ "--route-color": color, "--slot": slot && `${routes.length > 2 ? slot[1] : 1} / ${slot[0]}` }}>
                   <svg aria-hidden="true" className={styles.branchLink} viewBox="0 0 28 100" preserveAspectRatio="none">
-                    <path className={styles.branchTail} d="M 1 50 V 100" vectorEffect="non-scaling-stroke" />
+                    <path className={`${styles.rail} ${styles.branchTail}`} d="M 1 36 V 100" vectorEffect="non-scaling-stroke" />
                     <path className={styles.rail} d="M 1 0 V 38 Q 1 50 11 50 H 28" vectorEffect="non-scaling-stroke" />
                     <path className={styles.signal} d="M 1 0 V 38 Q 1 50 11 50 H 28" pathLength="100" vectorEffect="non-scaling-stroke" />
                   </svg>

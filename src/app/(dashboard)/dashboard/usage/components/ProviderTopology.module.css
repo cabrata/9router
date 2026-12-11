@@ -76,16 +76,10 @@
   pointer-events: none;
 }
 
-.branchTail,
 .rail,
 .signal {
   fill: none;
   stroke-linecap: round;
-}
-
-.branchTail {
-  stroke: var(--color-border);
-  stroke-width: 2;
 }
 
 .route:last-child .branchTail { display: none; }

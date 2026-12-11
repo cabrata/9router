@@ -20,7 +20,10 @@ try {
     window.EventSource = class extends EventSource {
       constructor(url, options) {
         super(url, options);
-        if (url.startsWith("/api/usage/stream?")) window.usageStream = this;
+        if (url.startsWith("/api/usage/stream?")) {
+          window.usageStream = this;
+          this.addEventListener("message", () => this.close(), { once: true });
+        }
       }
     };
   });
@@ -109,6 +112,39 @@ try {
   await liveCounter.getByText("150", { exact: true }).waitFor();
   await routes.getByText("2 concurrent total", { exact: true }).waitFor();
   assert.equal(await routes.getByText("Gemini", { exact: true }).count(), 0);
+  for (const [width, models] of [
+    [1440, ["openai", "groq"]],
+    [390, ["openai", "groq"]],
+    [1440, ["openai", "groq", "mistral", "deepseek", "openrouter", "codex", "qwen"]],
+  ]) {
+    await page.setViewportSize({ width, height: 900 });
+    await emitUsage(20, 142, { ...pendingByModel, ...Object.fromEntries(models.map((id) => [`extra (${id})`, 1])) });
+    await routes.getByText(`${6 + models.length} concurrent total`, { exact: true }).waitFor();
+    await routes.evaluate((section, radial) => {
+      const screen = (path, end = false) => path.getPointAtLength(end ? path.getTotalLength() : 0).matrixTransform(path.getScreenCTM());
+      const close = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= 1;
+      const inside = (p, r) => p.x >= r.left - 1 && p.x <= r.right + 1 && p.y >= r.top - 1 && p.y <= r.bottom + 1;
+      const router = [...section.querySelectorAll("span")].find((el) => el.textContent === "9Router").parentElement.parentElement.getBoundingClientRect();
+      const rows = [...section.querySelectorAll("li")];
+      const radialRails = [...section.querySelectorAll("g > line:first-child")];
+      let previous;
+      for (const [i, row] of rows.entries()) {
+        const card = row.querySelector(":scope > div").getBoundingClientRect();
+        const [tail, branch] = row.querySelectorAll("path");
+        const rail = radial ? radialRails[i] : branch;
+        if (!inside(screen(rail, true), card)) throw Error(`Route ${i + 1} misses its provider`);
+        if (radial || i === 0) {
+          if (!inside(screen(rail), router)) throw Error(`Route ${i + 1} misses 9Router`);
+        } else if (!close(screen(previous, true), screen(branch))) {
+          throw Error(`Gap between branches ${i} and ${i + 1}`);
+        }
+        if (!radial && i < rows.length - 1 && !branch.isPointInStroke(tail.getPointAtLength(0))) {
+          throw Error(`Branch ${i + 1} has a gap before its lower connector`);
+        }
+        previous = tail;
+      }
+    }, width === 1440 && models.length === 2);
+  }
   await emitUsage(20, 142, {});
   await routes.getByText("No requests in flight.").waitFor();
   assert.equal(await routes.locator('svg [pathLength="100"]').count(), 0);
