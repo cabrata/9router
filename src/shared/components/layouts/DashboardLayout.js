@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useNotificationStore } from "@/store/notificationStore";
 import Sidebar from "../Sidebar";
@@ -33,49 +33,51 @@ function getToastStyle(type) {
 
 export default function DashboardLayout({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const menuButtonRef = useRef(null);
+  const closeButtonRef = useRef(null);
   const pathname = usePathname();
   const notifications = useNotificationStore((state) => state.notifications);
   const removeNotification = useNotificationStore((state) => state.removeNotification);
 
-  // Preload heavy usage charts in background when browser is idle
-  useEffect(() => {
-    const preload = () => {
-      import("@/shared/components/UsageStats").catch(() => {});
-      import("@/app/(dashboard)/dashboard/usage/components/UsageChart").catch(() => {});
-      import("@/app/(dashboard)/dashboard/usage/components/ProviderBarChart").catch(() => {});
-      import("@/app/(dashboard)/dashboard/usage/components/TopModelsChart").catch(() => {});
-    };
-    if (typeof window !== "undefined") {
-      if ("requestIdleCallback" in window) {
-        const id = window.requestIdleCallback(preload, { timeout: 4000 });
-        return () => window.cancelIdleCallback(id);
-      }
-      const timer = setTimeout(preload, 2500);
-      return () => clearTimeout(timer);
-    }
-  }, []);
-
   useEffect(() => {
     if (!sidebarOpen) return;
-    document.documentElement.classList.add("lg-sidebar-open");
-    const handleEscape = (event) => {
-      if (event.key === "Escape") setSidebarOpen(false);
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    const closeOnDesktop = (event) => {
+      if (event.matches) setSidebarOpen(false);
     };
-    document.addEventListener("keydown", handleEscape);
+    const menuButton = menuButtonRef.current;
+    closeButtonRef.current?.focus();
+    desktop.addEventListener("change", closeOnDesktop);
+    closeOnDesktop(desktop);
     return () => {
-      document.documentElement.classList.remove("lg-sidebar-open");
-      document.removeEventListener("keydown", handleEscape);
+      desktop.removeEventListener("change", closeOnDesktop);
+      if (!desktop.matches) menuButton?.focus();
     };
   }, [sidebarOpen]);
 
+  const closeSidebar = () => setSidebarOpen(false);
+
+  function handleDrawerKeys(event) {
+    const drawer = event.currentTarget;
+    if (!sidebarOpen || event.target.closest('[role="dialog"], [role="alertdialog"]') !== drawer) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeSidebar();
+    } else if (event.key === "Tab") {
+      const controls = [...drawer.querySelectorAll("a[href], button:not(:disabled)")]
+        .filter((control) => control.getClientRects().length > 0);
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (event.shiftKey ? event.target === first : event.target === last) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    }
+  }
+
   return (
-    <div className="flex h-dvh w-full overflow-hidden bg-bg lg-stage lg-app-shell">
-      <div className="lg-ambient" aria-hidden="true">
-        <span className="lg-blob lg-blob-1" />
-        <span className="lg-blob lg-blob-2" />
-        <span className="lg-blob lg-blob-3" />
-      </div>
-      <div className="lg-toast-region fixed z-[80] flex w-[min(92vw,380px)] flex-col gap-2">
+    <div className="dashboard-shell relative isolate flex h-dvh w-full overflow-hidden bg-bg lg-app-shell">
+      <div inert={sidebarOpen} className="lg-toast-region fixed z-[80] flex w-[min(92vw,380px)] flex-col gap-2">
         {notifications.map((n) => {
           const style = getToastStyle(n.type);
           return (
@@ -108,29 +110,26 @@ export default function DashboardLayout({ children }) {
       {sidebarOpen && (
         <div
           aria-hidden="true"
-          className="fixed inset-0 z-40 lg-scrim lg:hidden"
-          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+          onClick={closeSidebar}
         />
       )}
 
-      {/* Sidebar - Desktop */}
-      <div className="hidden lg:flex p-3 pr-0">
-        <Sidebar />
-      </div>
-
-      {/* Sidebar - Mobile */}
       <div
-        className={`lg-mobile-sidebar fixed inset-y-0 left-0 z-50 p-3 transform lg:hidden transition-transform duration-500 [transition-timing-function:var(--lg-ease-spring)] ${
-          sidebarOpen ? "translate-x-0" : "-translate-x-[110%]"
-        }`}
+        id="dashboard-navigation"
+        role={sidebarOpen ? "dialog" : undefined}
+        aria-modal={sidebarOpen || undefined}
+        aria-label={sidebarOpen ? "Navigation" : undefined}
+        onKeyDown={handleDrawerKeys}
+        className={`fixed inset-y-0 left-0 z-50 w-[min(19.5rem,100%)] shrink-0 px-3 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:static lg:z-auto lg:block lg:w-auto lg:py-3 lg:pr-0 ${sidebarOpen ? "block" : "hidden"}`}
       >
-        <Sidebar onClose={() => setSidebarOpen(false)} />
+        <Sidebar onClose={sidebarOpen ? closeSidebar : undefined} closeButtonRef={closeButtonRef} />
       </div>
 
       {/* Main content */}
-      <main className="flex flex-col flex-1 h-full min-w-0 relative transition-colors duration-300 isolate p-3">
-        <Header onMenuClick={() => setSidebarOpen(true)} />
-        <div className={`lg-scroll-region flex-1 overflow-y-auto custom-scrollbar ${pathname === "/dashboard/basic-chat" ? "" : "px-2 pb-8 pt-4 lg:px-4 lg:pt-5"} ${pathname === "/dashboard/basic-chat" ? "flex flex-col overflow-hidden" : ""}`}>
+      <main inert={sidebarOpen} className="relative isolate flex h-full min-w-0 flex-1 flex-col p-3">
+        <Header menuButtonRef={menuButtonRef} menuOpen={sidebarOpen} onMenuClick={() => setSidebarOpen(true)} />
+        <div className={`lg-scroll-region flex-1 custom-scrollbar ${sidebarOpen || pathname === "/dashboard/basic-chat" ? "overflow-hidden" : "overflow-y-auto"} ${pathname === "/dashboard/basic-chat" ? "flex flex-col" : "px-2 pb-8 pt-4 lg:px-4 lg:pt-5"}`}>
           <div className={`${pathname === "/dashboard/basic-chat" ? "flex-1 w-full h-full flex flex-col" : "max-w-7xl mx-auto"}`}>{children}</div>
         </div>
       </main>

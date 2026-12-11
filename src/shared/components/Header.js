@@ -194,7 +194,7 @@ const getPageInfo = (pathname) => {
   return { title: "", description: "", breadcrumbs: [] };
 };
 
-export default function Header({ onMenuClick, showMenuButton = true }) {
+export default function Header({ onMenuClick, menuButtonRef, menuOpen = false, showMenuButton = true }) {
   const pathname = usePathname();
   const [displayName, setDisplayName] = useState("");
   const [loginMethod, setLoginMethod] = useState("");
@@ -248,11 +248,14 @@ export default function Header({ onMenuClick, showMenuButton = true }) {
         {showMenuButton && (
           <button
             type="button"
+            ref={menuButtonRef}
             onClick={onMenuClick}
-            className="p-2 -ml-2 rounded-full text-text-main hover:text-primary hover:bg-white/45 dark:hover:bg-white/8 transition-colors"
+            className="-ml-2 flex size-11 items-center justify-center rounded-lg text-text-main hover:bg-surface-2"
             aria-label="Open navigation"
+            aria-controls="dashboard-navigation"
+            aria-expanded={menuOpen}
           >
-            <span className="material-symbols-outlined">menu</span>
+            <span aria-hidden="true" className="material-symbols-outlined">menu</span>
           </button>
         )}
       </div>
@@ -418,6 +421,8 @@ function HeaderSearch() {
 }
 
 Header.propTypes = {
+  menuButtonRef: PropTypes.object,
+  menuOpen: PropTypes.bool,
   onMenuClick: PropTypes.func,
   showMenuButton: PropTypes.bool,
 };

@@ -41,7 +41,7 @@ const systemItems = [
   { href: "/dashboard/skills", label: "Skills", icon: "extension" },
 ];
 
-export default function Sidebar({ onClose }) {
+export default function Sidebar({ onClose, closeButtonRef }) {
   const pathname = usePathname();
   const [mediaOpen, setMediaOpen] = useState(false);
   const [isDisconnected, setIsDisconnected] = useState(false);
@@ -112,27 +112,33 @@ export default function Sidebar({ onClose }) {
 
   return (
     <>
-      <aside aria-label="Sidebar" className="flex w-72 flex-col lg-glass-strong lg-pane rounded-[28px] overflow-hidden transition-colors duration-300 h-full">
-        {/* Traffic lights */}
-        <div className="flex items-center gap-2 px-5 pt-4 pb-1.5">
-          <div className="w-3 h-3 rounded-full bg-[#FF5F56]" />
-          <div className="w-3 h-3 rounded-full bg-[#FFBD2E]" />
-          <div className="w-3 h-3 rounded-full bg-[#27C93F]" />
-        </div>
-
+      <aside aria-label="Sidebar" className="flex h-full w-full flex-col overflow-hidden rounded-2xl border border-border bg-surface lg:w-72">
         {/* Logo */}
         <div className="px-5 py-3 flex flex-col gap-2">
-          <Link href="/dashboard" className="flex items-center gap-3">
-            <div className="flex items-center justify-center size-9 rounded-[12px] bg-gradient-to-br from-brand-500 to-brand-700 ring-1 ring-black/5 dark:ring-white/10">
-              <span className="material-symbols-outlined text-white text-[20px]">hub</span>
-            </div>
-            <div className="flex flex-col">
-              <h1 className="text-lg font-semibold tracking-tight text-text-main">
-                {APP_CONFIG.name}
-              </h1>
-              <span className="text-xs text-text-muted">v{APP_CONFIG.version}</span>
-            </div>
-          </Link>
+          <div className="flex items-center justify-between gap-2">
+            {onClose && (
+              <button
+                type="button"
+                ref={closeButtonRef}
+                onClick={onClose}
+                className="order-last flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-text-muted hover:bg-surface-2 hover:text-text-main lg:hidden"
+                aria-label="Close navigation"
+              >
+                <span aria-hidden="true" className="material-symbols-outlined">close</span>
+              </button>
+            )}
+            <Link href="/dashboard" onClick={onClose} className="flex min-w-0 items-center gap-3 rounded-md">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-[12px] bg-brand-500">
+                <span aria-hidden="true" className="material-symbols-outlined text-[#1a1a1a] text-[20px]">hub</span>
+              </div>
+              <div className="min-w-0 flex flex-col">
+                <span className="truncate text-lg font-semibold tracking-tight text-text-main">
+                  {APP_CONFIG.name}
+                </span>
+                <span className="text-xs text-text-muted">v{APP_CONFIG.version}</span>
+              </div>
+            </Link>
+          </div>
           {updateInfo && (
             <div className="flex flex-col gap-1.5 rounded p-1 -m-1">
               <span className="text-xs font-semibold text-green-700 dark:text-amber-500">
@@ -418,6 +424,7 @@ export default function Sidebar({ onClose }) {
 }
 
 Sidebar.propTypes = {
+  closeButtonRef: PropTypes.object,
   onClose: PropTypes.func,
 };
 
