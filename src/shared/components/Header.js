@@ -9,8 +9,6 @@ import HeaderMenu from "@/shared/components/HeaderMenu";
 import HeaderLanguage from "@/shared/components/HeaderLanguage";
 import ThemeToggle from "@/shared/components/ThemeToggle";
 import DonateModal from "@/shared/components/DonateModal";
-import { useHeaderSearchStore } from "@/store/headerSearchStore";
-import { useHeaderFilterStore } from "@/store/headerFilterStore";
 import { OAUTH_PROVIDERS, APIKEY_PROVIDERS } from "@/shared/constants/config";
 import { MEDIA_PROVIDER_KINDS, AI_PROVIDERS } from "@/shared/constants/providers";
 import { getProviderIconSrc } from "@/shared/utils/providerIcon";
@@ -337,8 +335,6 @@ export default function Header({ onMenuClick, menuButtonRef, menuOpen = false, s
             </span>
           </div>
         )}
-        <HeaderFilter />
-        <HeaderSearch />
         <button
           type="button"
           onClick={() => setDonateOpen(true)}
@@ -356,67 +352,6 @@ export default function Header({ onMenuClick, menuButtonRef, menuOpen = false, s
       </div>
       <DonateModal isOpen={donateOpen} onClose={() => setDonateOpen(false)} />
     </header>
-  );
-}
-
-function HeaderFilter() {
-  const visible = useHeaderFilterStore((s) => s.visible);
-  const options = useHeaderFilterStore((s) => s.options);
-  const value = useHeaderFilterStore((s) => s.value);
-  const setValue = useHeaderFilterStore((s) => s.setValue);
-
-  if (!visible) return null;
-
-  return (
-    <div className="relative w-[120px] sm:w-[140px]">
-      <select
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        aria-label="Filter"
-        className="w-full h-9 pl-3 rounded-full lg-inset appearance-none text-sm text-text-main cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-500/40 transition-all"
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
-
-function HeaderSearch() {
-  const visible = useHeaderSearchStore((s) => s.visible);
-  const query = useHeaderSearchStore((s) => s.query);
-  const placeholder = useHeaderSearchStore((s) => s.placeholder);
-  const setQuery = useHeaderSearchStore((s) => s.setQuery);
-
-  if (!visible) return null;
-
-  return (
-    <div className="relative w-[160px] sm:w-[220px]">
-      <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" style={{ fontSize: "18px" }}>
-        search
-      </span>
-      <input
-        type="text"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={placeholder}
-        aria-label={placeholder || "Search"}
-        className="w-full h-9 pl-8 pr-8 rounded-full lg-inset text-sm text-text-main placeholder:text-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-500/40 transition-all"
-      />
-      {query && (
-        <button
-          type="button"
-          onClick={() => setQuery("")}
-          className="absolute right-1 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-main p-0.5 rounded"
-          aria-label="Clear search"
-        >
-          <span className="material-symbols-outlined" style={{ fontSize: "16px" }}>close</span>
-        </button>
-      )}
-    </div>
   );
 }
 

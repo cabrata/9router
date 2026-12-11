@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import {
   Card,
@@ -23,8 +23,6 @@ import {
 import Link from "next/link";
 import { getErrorCode, getRelativeTime } from "@/shared/utils";
 import { useNotificationStore } from "@/store/notificationStore";
-import { useHeaderSearchStore } from "@/store/headerSearchStore";
-import { useHeaderFilterStore } from "@/store/headerFilterStore";
 import AddCompatibleModal from "./components/AddCompatibleModal";
 import { STATUS_FILTER_OPTIONS, matchesStatusFilter } from "./utils";
 
@@ -107,23 +105,10 @@ export default function ProvidersPage() {
     useState(false);
   const [testingMode, setTestingMode] = useState(null);
   const [testResults, setTestResults] = useState(null);
-  const statusFilter = useHeaderFilterStore((s) => s.value);
-  const registerFilter = useHeaderFilterStore((s) => s.register);
-  const unregisterFilter = useHeaderFilterStore((s) => s.unregister);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchRef = useRef(null);
   const notify = useNotificationStore();
-  const searchQuery = useHeaderSearchStore((s) => s.query);
-  const registerSearch = useHeaderSearchStore((s) => s.register);
-  const unregisterSearch = useHeaderSearchStore((s) => s.unregister);
-
-  useEffect(() => {
-    registerSearch("Search providers...");
-    return () => unregisterSearch();
-  }, [registerSearch, unregisterSearch]);
-
-  useEffect(() => {
-    registerFilter(STATUS_FILTER_OPTIONS, "all");
-    return () => unregisterFilter();
-  }, [registerFilter, unregisterFilter]);
 
   const matchSearch = (name) => {
     if (!searchQuery.trim()) return true;
@@ -412,6 +397,25 @@ export default function ProvidersPage() {
 
   return (
     <div className="flex min-w-0 flex-col gap-6 px-1 sm:px-0">
+      <div role="search" aria-label="Provider directory" className="grid min-w-0 gap-3 rounded-2xl border border-border bg-surface p-3 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,14rem)] sm:p-4">
+        <div className="min-w-0">
+          <label htmlFor="provider-search" className="mb-1.5 block text-sm font-medium">Search providers</label>
+          <div className="flex min-w-0 gap-2">
+            <input ref={searchRef} id="provider-search" type="text" inputMode="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search by name" className="lg-inset min-h-11 min-w-0 flex-1 rounded-lg px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 dark:focus-visible:outline-brand-300 sm:text-sm" />
+            {searchQuery && (
+              <button type="button" aria-label="Clear provider search" onClick={() => { setSearchQuery(""); searchRef.current?.focus(); }} className="lg-inset flex size-11 shrink-0 items-center justify-center rounded-lg text-text-muted hover:text-text-main">
+                <span className="material-symbols-outlined" aria-hidden="true">close</span>
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="min-w-0">
+          <label htmlFor="provider-status" className="mb-1.5 block text-sm font-medium">Connection status</label>
+          <select id="provider-status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="lg-inset min-h-11 w-full min-w-0 rounded-lg px-3 text-base sm:text-sm">
+            {STATUS_FILTER_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </div>
+      </div>
       {!hasAnyResult && (
         <div className="text-center py-8 border border-dashed border-border rounded-xl">
           <span className="material-symbols-outlined text-[32px] text-text-muted mb-2">

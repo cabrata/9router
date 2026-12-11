@@ -112,8 +112,34 @@ try {
     assert.equal(await page.locator("html").evaluate((el) => el.classList.contains("dark")), mode === "dark");
     assert.ok(await routes.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
   }
+  await page.goto("/dashboard/providers");
+  const directory = page.getByRole("search", { name: "Provider directory" });
+  const search = directory.getByLabel("Search providers");
+  const status = directory.getByLabel("Connection status");
+  await search.fill("no-such-provider-test");
+  const empty = page.getByText("No providers match your search or filters");
+  await empty.waitFor();
+  await directory.getByRole("button", { name: "Clear provider search" }).press("Enter");
+  assert.equal(await search.inputValue(), "");
+  assert.ok(await search.evaluate((el) => el === document.activeElement));
+  await empty.waitFor({ state: "hidden" });
+  await status.selectOption("inactive");
+  await empty.waitFor();
+  await status.selectOption("all");
+  await empty.waitFor({ state: "hidden" });
+  assert.equal(await page.locator("main > header").getByLabel("Search providers").count(), 0);
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await search.fill("no-such-provider-test");
+    assert.ok(await directory.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `Providers toolbar overflow at ${width}px`);
+    for (const control of [search, status, directory.getByRole("button", { name: "Clear provider search" })]) {
+      const rect = await control.boundingBox();
+      assert.ok(rect && rect.x >= 0 && rect.width >= 44 && rect.height >= 44 && rect.x + rect.width <= width, `Clipped Providers control at ${width}px`);
+    }
+  }
   assert.deepEqual(errors, []);
   console.log("Usage UI: live route statuses, period isolation, retry, metrics, view tabs, 320–1440px, drawer keyboard and both themes passed.");
+  console.log("Providers UI: in-page search, clear with keyboard focus, status filter and controls at 320–1440px passed.");
 } finally {
   await browser.close();
 }
