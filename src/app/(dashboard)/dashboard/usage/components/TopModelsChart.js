@@ -10,23 +10,20 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  Cell,
 } from "recharts";
 import Card from "@/shared/components/Card";
 import { fmtCompactTokens } from "./tokenDisplay";
 
-const COLORS = ["#6366f1", "#14b8a6", "#f59e0b", "#ef4444", "#8b5cf6"];
-
-const truncate = (s, max = 16) => (s && s.length > max ? s.slice(0, max) + "…" : s || "");
+const truncate = (name) => name.length > 14 ? `${name.slice(0, 13)}…` : name;
 
 export default function TopModelsChart({ byModel }) {
   const [viewMode, setViewMode] = useState("tokens");
 
   const chartData = useMemo(() => {
     if (!byModel) return [];
-    return Object.values(byModel)
-      .map((data) => ({
-        name: truncate(data.rawModel || "Unknown"),
+    return Object.entries(byModel)
+      .map(([key, data]) => ({
+        name: data.rawModel && data.provider ? `${data.rawModel} (${data.provider})` : data.rawModel || key,
         tokens: (data.promptTokens || 0) + (data.completionTokens || 0),
         requests: data.requests || 0,
       }))
@@ -35,19 +32,19 @@ export default function TopModelsChart({ byModel }) {
       .slice(0, 5);
   }, [byModel, viewMode]);
 
-  const fmt = viewMode === "tokens" ? fmtCompactTokens : String;
+  const fmt = viewMode === "tokens" ? fmtCompactTokens : (value) => value.toLocaleString();
   const label = viewMode === "tokens" ? "Tokens" : "Requests";
 
   return (
     <Card className="flex min-w-0 flex-col gap-3 p-3 sm:p-4">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-semibold text-text-muted uppercase tracking-wide">Top Models</span>
-        <div className="grid grid-cols-2 items-center gap-1 rounded-full lg-inset p-1">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-text-main">Top models</h3>
+        <div role="group" aria-label="Top models metric" className="grid grid-cols-2 items-center gap-1 rounded-full lg-inset p-1">
           <button
             type="button"
             aria-pressed={viewMode === "tokens"}
             onClick={() => setViewMode("tokens")}
-            className={`px-2.5 py-0.5 rounded-full text-xs font-medium transition-colors ${viewMode === "tokens" ? "bg-[#e56a4a] text-white shadow-sm" : "text-text-muted hover:text-text-main hover:bg-surface-2"}`}
+            className={`min-h-9 rounded-full px-2.5 text-xs font-medium transition-colors ${viewMode === "tokens" ? "bg-primary text-neutral-950 shadow-sm" : "text-text-muted hover:text-text-main hover:bg-surface-2"}`}
           >
             Tokens
           </button>
@@ -55,7 +52,7 @@ export default function TopModelsChart({ byModel }) {
             type="button"
             aria-pressed={viewMode === "requests"}
             onClick={() => setViewMode("requests")}
-            className={`px-2.5 py-0.5 rounded-full text-xs font-medium transition-colors ${viewMode === "requests" ? "bg-[#e56a4a] text-white shadow-sm" : "text-text-muted hover:text-text-main hover:bg-surface-2"}`}
+            className={`min-h-9 rounded-full px-2.5 text-xs font-medium transition-colors ${viewMode === "requests" ? "bg-primary text-neutral-950 shadow-sm" : "text-text-muted hover:text-text-main hover:bg-surface-2"}`}
           >
             Requests
           </button>
@@ -63,46 +60,50 @@ export default function TopModelsChart({ byModel }) {
       </div>
 
       {!chartData.length ? (
-        <div className="h-44 flex items-center justify-center text-text-muted text-sm">No model usage yet</div>
+        <div role="status" className="flex min-h-[180px] items-center justify-center px-2 text-center text-sm text-text-muted">No models with {label.toLowerCase()} in this period</div>
       ) : (
         <ResponsiveContainer width="100%" height={180}>
           <BarChart
             data={chartData}
+            title={`Top models by ${label.toLowerCase()}`}
             layout="vertical"
-            margin={{ top: 4, right: 40, left: 4, bottom: 4 }}
+            margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
           >
             <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" strokeOpacity={0.6} horizontal={false} />
             <XAxis
               type="number"
-              tick={{ fontSize: 10, fill: "currentColor", fillOpacity: 0.5 }}
+              tick={{ fontSize: 12, fill: "var(--color-text-muted)" }}
               tickLine={false}
               axisLine={false}
               tickFormatter={fmt}
+              allowDecimals={false}
+              tickCount={4}
             />
             <YAxis
               type="category"
               dataKey="name"
-              tick={{ fontSize: 10, fill: "currentColor", fillOpacity: 0.7 }}
+              tickFormatter={truncate}
+              tick={{ fontSize: 12, fill: "var(--color-text-muted)" }}
               tickLine={false}
               axisLine={false}
-              width={110}
+              width={112}
             />
             <Tooltip
+              itemStyle={{ color: "var(--color-text-main)" }}
               contentStyle={{
                 backgroundColor: "var(--color-surface)",
                 border: "1px solid var(--color-border)",
                 borderRadius: "12px",
                 boxShadow: "var(--lg-shadow)",
                 fontSize: "12px",
+                whiteSpace: "normal",
+                overflowWrap: "anywhere",
+                maxWidth: "min(18rem, 75vw)",
                 color: "var(--color-text-main)",
               }}
               formatter={(value) => [fmt(value), label]}
             />
-            <Bar dataKey={viewMode} radius={[0, 4, 4, 0]} maxBarSize={28} isAnimationActive={false}>
-              {chartData.map((_, i) => (
-                <Cell key={i} fill={COLORS[i % COLORS.length]} fillOpacity={0.85} />
-              ))}
-            </Bar>
+            <Bar dataKey={viewMode} radius={[0, 4, 4, 0]} maxBarSize={28} fill="var(--color-primary)" isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>
       )}
