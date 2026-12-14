@@ -4,6 +4,7 @@ import freepi from "../../open-sse/providers/registry/freepi.js";
 import mlai from "../../open-sse/providers/registry/mlai.js";
 import perchai from "../../open-sse/providers/registry/perchai.js";
 import desearch from "../../open-sse/providers/registry/desearch.js";
+import chatgpt from "../../open-sse/providers/registry/chatgpt.js";
 import googleAiPlan from "../../open-sse/providers/registry/google-ai-plan.js";
 import { PROVIDERS, PROVIDER_MODELS, PROVIDER_OAUTH, PROVIDER_MEDIA } from "../../open-sse/providers/index.js";
 import { getExecutor } from "../../open-sse/executors/index.js";
@@ -20,11 +21,11 @@ test.each([freepi, mlai, perchai])("preserves $id registry, transport, models an
   expect(PROVIDER_OAUTH[entry.id]).toMatchObject(entry.oauth);
 });
 
-test("keeps fork order and registers Desearch and Google AI Plan once", () => {
+test("keeps fork order and registers Desearch, Google AI Plan and ChatGPT once", () => {
   const ids = REGISTRY.map(({ id }) => id);
   expect(new Set(ids).size).toBe(ids.length);
   expect(REGISTRY.filter((entry) => [perchai, mlai, freepi].includes(entry))).toEqual([perchai, mlai, freepi]);
-  expect(REGISTRY.slice(-4)).toEqual([mlai, freepi, desearch, googleAiPlan]);
+  expect(REGISTRY.slice(-5)).toEqual([mlai, freepi, desearch, googleAiPlan, chatgpt]);
   expect(PROVIDERS[googleAiPlan.id]).toMatchObject(googleAiPlan.transport);
   expect(PROVIDER_MEDIA.desearch).toMatchObject({
     serviceKinds: ["webSearch"],

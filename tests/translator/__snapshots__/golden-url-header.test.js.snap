@@ -332,6 +332,28 @@ exports[`GOLDEN buildHeaders (default executor providers) > cerebras → headers
 }
 `;
 
+exports[`GOLDEN buildHeaders (default executor providers) > chatgpt → headers (apiKey / oauth) 1`] = `
+{
+  "apiKey": {
+    "Accept": "text/event-stream",
+    "Authorization": "Bearer <TOK>",
+    "Content-Type": "application/json",
+    "User-Agent": "9Router",
+  },
+  "nonStream": {
+    "Authorization": "Bearer <TOK>",
+    "Content-Type": "application/json",
+    "User-Agent": "9Router",
+  },
+  "oauth": {
+    "Accept": "text/event-stream",
+    "Authorization": "Bearer <TOK>",
+    "Content-Type": "application/json",
+    "User-Agent": "9Router",
+  },
+}
+`;
+
 exports[`GOLDEN buildHeaders (default executor providers) > chatgpt-web → headers (apiKey / oauth) 1`] = `
 {
   "apiKey": {
@@ -435,10 +457,10 @@ exports[`GOLDEN buildHeaders (default executor providers) > cline → headers (a
     "Authorization": "Bearer <TOK>",
     "Content-Type": "application/json",
     "HTTP-Referer": "https://cline.bot",
-    "User-Agent": "9Router/0.6.1",
+    "User-Agent": "9Router/0.6.2",
     "X-CLIENT-TYPE": "9router",
-    "X-CLIENT-VERSION": "0.6.1",
-    "X-CORE-VERSION": "0.6.1",
+    "X-CLIENT-VERSION": "0.6.2",
+    "X-CORE-VERSION": "0.6.2",
     "X-IS-MULTIROOT": "false",
     "X-PLATFORM": "<VOLATILE>",
     "X-PLATFORM-VERSION": "<VOLATILE>",
@@ -448,10 +470,10 @@ exports[`GOLDEN buildHeaders (default executor providers) > cline → headers (a
     "Authorization": "Bearer <TOK>",
     "Content-Type": "application/json",
     "HTTP-Referer": "https://cline.bot",
-    "User-Agent": "9Router/0.6.1",
+    "User-Agent": "9Router/0.6.2",
     "X-CLIENT-TYPE": "9router",
-    "X-CLIENT-VERSION": "0.6.1",
-    "X-CORE-VERSION": "0.6.1",
+    "X-CLIENT-VERSION": "0.6.2",
+    "X-CORE-VERSION": "0.6.2",
     "X-IS-MULTIROOT": "false",
     "X-PLATFORM": "<VOLATILE>",
     "X-PLATFORM-VERSION": "<VOLATILE>",
@@ -462,10 +484,10 @@ exports[`GOLDEN buildHeaders (default executor providers) > cline → headers (a
     "Authorization": "Bearer <TOK>",
     "Content-Type": "application/json",
     "HTTP-Referer": "https://cline.bot",
-    "User-Agent": "9Router/0.6.1",
+    "User-Agent": "9Router/0.6.2",
     "X-CLIENT-TYPE": "9router",
-    "X-CLIENT-VERSION": "0.6.1",
-    "X-CORE-VERSION": "0.6.1",
+    "X-CLIENT-VERSION": "0.6.2",
+    "X-CORE-VERSION": "0.6.2",
     "X-IS-MULTIROOT": "false",
     "X-PLATFORM": "<VOLATILE>",
     "X-PLATFORM-VERSION": "<VOLATILE>",
@@ -481,10 +503,10 @@ exports[`GOLDEN buildHeaders (default executor providers) > clinepass → header
     "Authorization": "Bearer <TOK>",
     "Content-Type": "application/json",
     "HTTP-Referer": "https://cline.bot",
-    "User-Agent": "9Router/0.6.1",
+    "User-Agent": "9Router/0.6.2",
     "X-CLIENT-TYPE": "9router",
-    "X-CLIENT-VERSION": "0.6.1",
-    "X-CORE-VERSION": "0.6.1",
+    "X-CLIENT-VERSION": "0.6.2",
+    "X-CORE-VERSION": "0.6.2",
     "X-IS-MULTIROOT": "false",
     "X-PLATFORM": "<VOLATILE>",
     "X-PLATFORM-VERSION": "<VOLATILE>",
@@ -494,10 +516,10 @@ exports[`GOLDEN buildHeaders (default executor providers) > clinepass → header
     "Authorization": "Bearer <TOK>",
     "Content-Type": "application/json",
     "HTTP-Referer": "https://cline.bot",
-    "User-Agent": "9Router/0.6.1",
+    "User-Agent": "9Router/0.6.2",
     "X-CLIENT-TYPE": "9router",
-    "X-CLIENT-VERSION": "0.6.1",
-    "X-CORE-VERSION": "0.6.1",
+    "X-CLIENT-VERSION": "0.6.2",
+    "X-CORE-VERSION": "0.6.2",
     "X-IS-MULTIROOT": "false",
     "X-PLATFORM": "<VOLATILE>",
     "X-PLATFORM-VERSION": "<VOLATILE>",
@@ -508,10 +530,10 @@ exports[`GOLDEN buildHeaders (default executor providers) > clinepass → header
     "Authorization": "Bearer <TOK>",
     "Content-Type": "application/json",
     "HTTP-Referer": "https://cline.bot",
-    "User-Agent": "9Router/0.6.1",
+    "User-Agent": "9Router/0.6.2",
     "X-CLIENT-TYPE": "9router",
-    "X-CLIENT-VERSION": "0.6.1",
-    "X-CORE-VERSION": "0.6.1",
+    "X-CLIENT-VERSION": "0.6.2",
+    "X-CORE-VERSION": "0.6.2",
     "X-IS-MULTIROOT": "false",
     "X-PLATFORM": "<VOLATILE>",
     "X-PLATFORM-VERSION": "<VOLATILE>",
@@ -1074,7 +1096,7 @@ exports[`GOLDEN buildHeaders (default executor providers) > kimi → headers (ap
     "X-Msh-Device-Model": "Linux x64",
     "X-Msh-Device-Name": "<VOLATILE>",
     "X-Msh-Platform": "9router",
-    "X-Msh-Version": "0.6.1",
+    "X-Msh-Version": "0.6.2",
     "x-api-key": "<CRED>",
   },
   "nonStream": {
@@ -1085,7 +1107,7 @@ exports[`GOLDEN buildHeaders (default executor providers) > kimi → headers (ap
     "X-Msh-Device-Model": "Linux x64",
     "X-Msh-Device-Name": "<VOLATILE>",
     "X-Msh-Platform": "9router",
-    "X-Msh-Version": "0.6.1",
+    "X-Msh-Version": "0.6.2",
     "x-api-key": "<CRED>",
   },
   "oauth": {
@@ -1097,7 +1119,7 @@ exports[`GOLDEN buildHeaders (default executor providers) > kimi → headers (ap
     "X-Msh-Device-Model": "Linux x64",
     "X-Msh-Device-Name": "<VOLATILE>",
     "X-Msh-Platform": "9router",
-    "X-Msh-Version": "0.6.1",
+    "X-Msh-Version": "0.6.2",
     "x-api-key": "<CRED>",
   },
 }
@@ -2116,6 +2138,13 @@ exports[`GOLDEN buildUrl (default executor providers) > cerebras → url (stream
 {
   "nonStream": "https://api.cerebras.ai/v1/chat/completions",
   "stream": "https://api.cerebras.ai/v1/chat/completions",
+}
+`;
+
+exports[`GOLDEN buildUrl (default executor providers) > chatgpt → url (stream + non-stream) 1`] = `
+{
+  "nonStream": "https://api.openai.com/v1/responses",
+  "stream": "https://api.openai.com/v1/responses",
 }
 `;
 

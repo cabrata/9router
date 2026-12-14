@@ -17,6 +17,7 @@ const ICON_ALIASES = {
   "gemini-web": "gemini",
   "chatgpt-web": "openai",
   "perch": "perchai",
+  "chatgpt": "openai",
 };
 
 // Runtime only — first 404 remembers id for the whole session
