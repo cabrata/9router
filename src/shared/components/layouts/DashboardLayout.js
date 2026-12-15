@@ -76,7 +76,7 @@ export default function DashboardLayout({ children }) {
   }
 
   return (
-    <div className="dashboard-shell relative isolate flex h-dvh w-full overflow-hidden bg-bg lg-app-shell">
+    <div className="dashboard-shell relative isolate flex h-dvh w-full overflow-hidden bg-bg lg-stage lg-app-shell">
       <div inert={sidebarOpen} className="lg-toast-region fixed z-[80] flex w-[min(92vw,380px)] flex-col gap-2">
         {notifications.map((n) => {
           const style = getToastStyle(n.type);

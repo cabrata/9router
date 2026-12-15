@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
  */
 export default function useUsageStream(period = "today", { onLive } = {}) {
   const [data, setData] = useState(null);
+  const [activeProviders, setActiveProviders] = useState([]);
   const onLiveRef = useRef(onLive);
 
   useEffect(() => {
@@ -24,6 +25,36 @@ export default function useUsageStream(period = "today", { onLive } = {}) {
   useEffect(() => {
     const requested = period;
     const es = new EventSource(`/api/usage/stream?period=${encodeURIComponent(requested)}`);
+
+    // Short flash so a start and stop delivered in the same paint still show.
+    let flashTimer;
+    const visibleUntil = new Map();
+    const showActivity = (active) => {
+      clearTimeout(flashTimer);
+      const now = performance.now();
+      let next = Infinity;
+      for (const id of active) {
+        if (!visibleUntil.has(id)) visibleUntil.set(id, now + 120);
+      }
+      for (const [id, until] of visibleUntil) {
+        if (active.has(id)) continue;
+        if (until <= now) visibleUntil.delete(id);
+        else next = Math.min(next, until);
+      }
+      setActiveProviders([...visibleUntil.keys()]);
+      if (next < Infinity) flashTimer = setTimeout(() => showActivity(active), next - now);
+    };
+
+    es.addEventListener("activity", (event) => {
+      try {
+        const providers = JSON.parse(event.data);
+        if (Array.isArray(providers) && providers.every((id) => typeof id === "string")) {
+          showActivity(new Set(providers));
+        }
+      } catch {
+        /* ignore malformed frames */
+      }
+    });
 
     es.onmessage = (e) => {
       let msg;
@@ -66,10 +97,13 @@ export default function useUsageStream(period = "today", { onLive } = {}) {
       });
     };
 
-    return () => es.close();
+    return () => {
+      clearTimeout(flashTimer);
+      es.close();
+    };
   }, [period]);
 
   // Totals from another period are stale by definition; drop them here instead
   // of resetting state from an effect.
-  return data?.period === period ? data : null;
+  return data?.period === period ? { ...data, activeProviders } : null;
 }

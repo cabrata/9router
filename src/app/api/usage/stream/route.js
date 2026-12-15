@@ -1,4 +1,4 @@
-import { getUsageStats, getActiveRequests, getRealtimeSummary, statsEmitter } from "@/lib/usageDb";
+import { getUsageStats, getActiveRequests, getRealtimeSummary, getActiveProviders, statsEmitter } from "@/lib/usageDb";
 
 export const dynamic = "force-dynamic";
 
@@ -29,10 +29,11 @@ const addRow = (summary, row) => {
  * Realtime usage feed.
  *
  * `?period=` selects the totals slice carried by each push. Messages:
- *   stats   - full getUsageStats() payload (on connect and on `update` events)
- *   events  - lightweight activeRequests/recentRequests (on `pending` events)
- *   summary - period totals (on `update` events and period switches)
- *   live    - one just-written row, already applied to `summary`
+ *   stats    - full getUsageStats() payload (on connect and on `update` events)
+ *   events   - lightweight activeRequests/recentRequests (on `pending` events)
+ *   summary  - period totals (on `update` events and period switches)
+ *   live     - one just-written row, already applied to `summary`
+ *   activity - event: activity, provider ids with a request in flight
  */
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
@@ -51,11 +52,27 @@ export async function GET(request) {
   };
 
   const cleanup = () => {
+    if (state.closed) return;
     state.closed = true;
     statsEmitter.off("update", pushSummary);
     statsEmitter.off("pending", pushEvents);
     statsEmitter.off("live", onLive);
+    statsEmitter.off("activity", sendActivity);
     clearInterval(state.keepalive);
+  };
+
+  const fail = (error) => {
+    cleanup();
+    state.controller.error(error);
+  };
+
+  const sendActivity = () => {
+    if (state.closed) return;
+    try {
+      state.controller.enqueue(encoder.encode(`event: activity\ndata: ${JSON.stringify(getActiveProviders())}\n\n`));
+    } catch (error) {
+      fail(error);
+    }
   };
 
   const pushStats = async () => {
@@ -72,8 +89,8 @@ export async function GET(request) {
         errorProvider: stats.errorProvider || "",
         summary: state.summary,
       });
-    } catch {
-      cleanup();
+    } catch (error) {
+      fail(error);
     }
   };
 
@@ -82,8 +99,8 @@ export async function GET(request) {
     try {
       state.summary = await getRealtimeSummary(state.period);
       enqueue({ type: "summary", period: state.period, summary: state.summary });
-    } catch {
-      cleanup();
+    } catch (error) {
+      fail(error);
     }
   };
 
@@ -92,8 +109,8 @@ export async function GET(request) {
     try {
       const { activeRequests, recentRequests, errorProvider, pendingByModel } = await getActiveRequests();
       enqueue({ type: "events", activeRequests, recentRequests, errorProvider, pendingByModel });
-    } catch {
-      cleanup();
+    } catch (error) {
+      fail(error);
     }
   };
 
@@ -112,15 +129,19 @@ export async function GET(request) {
     new ReadableStream({
       async start(controller) {
         state.controller = controller;
+        // The small activity frame must not wait for batched usage totals.
+        statsEmitter.on("activity", sendActivity);
+        sendActivity();
         await pushStats();
+        if (state.closed) return;
         statsEmitter.on("update", pushSummary);
         statsEmitter.on("pending", pushEvents);
         statsEmitter.on("live", onLive);
         state.keepalive = setInterval(() => {
           try {
             controller.enqueue(encoder.encode(": ping\n\n"));
-          } catch {
-            cleanup();
+          } catch (error) {
+            fail(error);
           }
         }, 25000);
       },
