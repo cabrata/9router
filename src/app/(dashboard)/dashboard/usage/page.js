@@ -2,9 +2,12 @@
 
 import { Suspense, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { RequestLogger, SegmentedControl } from "@/shared/components";
-import UsageStats, { UsagePageSkeleton, UsageStatsSkeleton } from "@/shared/components/UsageStats";
-import RequestDetailsTab from "./components/RequestDetailsTab";
+import { CardSkeleton, SegmentedControl } from "@/shared/components";
+import dynamic from "next/dynamic";
+import UsageStats from "@/shared/components/UsageStats";
+
+const RequestDetailsTab = dynamic(() => import("./components/RequestDetailsTab"), { loading: () => <CardSkeleton /> });
+const RequestLogger = dynamic(() => import("@/shared/components/RequestLogger"), { loading: () => <CardSkeleton /> });
 
 const PERIODS = [
   { value: "today", label: "Today" },
@@ -18,7 +21,7 @@ const VIEWS = [{ value: "overview", label: "Overview" }, { value: "details", lab
 
 export default function UsagePage() {
   return (
-    <Suspense fallback={<UsagePageSkeleton />}>
+    <Suspense fallback={<CardSkeleton />}>
       <UsageContent />
     </Suspense>
   );
@@ -62,11 +65,7 @@ function UsageContent() {
         )}
       </div>
 
-      {activeTab === "overview" && (
-        <Suspense fallback={<UsageStatsSkeleton />}>
-          <UsageStats period={period} setPeriod={setPeriod} hidePeriodSelector />
-        </Suspense>
-      )}
+      {activeTab === "overview" && <UsageStats period={period} />}
       {activeTab === "logs" && <RequestLogger />}
       {activeTab === "details" && <RequestDetailsTab />}
     </div>
