@@ -14,6 +14,49 @@ import {
 const EMPTY_PRESET = { name: "", system: "", pairs: [] };
 const PROMPT_FIELD = "w-full rounded-lg border border-border bg-transparent p-2.5 text-sm focus:border-primary focus:outline-none";
 
+function ResponseFooter({ initial }) {
+  const [value, setValue] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState("");
+
+  async function save(event) {
+    event.preventDefault();
+    setSaving(true);
+    setStatus("");
+    try {
+      const response = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ llmFooter: value }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not save footer.");
+      setValue(data.llmFooter);
+      setStatus(data.llmFooter ? "Footer saved." : "Footer disabled.");
+    } catch (error) {
+      setStatus(error.message || "Could not save footer.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} aria-labelledby="footer-label" className="pt-4 mt-4 border-t border-border space-y-2">
+      <label id="footer-label" htmlFor="llm-footer" className="font-medium">Response footer</label>
+      <p id="footer-help" className="text-sm text-text-muted">
+        Added to text replies from /v1/chat/completions, including streams. Clear and save to disable.
+      </p>
+      <textarea id="llm-footer" name="llmFooter" aria-describedby="footer-help" className={PROMPT_FIELD}
+        rows={3} maxLength={1000} placeholder="Powered by 9Router" value={value} disabled={saving}
+        onChange={event => { setValue(event.target.value); setStatus(""); }} />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" size="sm" loading={saving}>Save footer</Button>
+        <span role="status" className="text-sm">{status}</span>
+      </div>
+    </form>
+  );
+}
+
 function CustomPromptPresets({ settings, onChange }) {
   const { enabled, presets, active } = settings;
   const [draft, setDraft] = useState(null);
@@ -244,6 +287,7 @@ export default function TokenSaverClient() {
   const [ponytailEnabled, setPonytailEnabled] = useState(false);
   const [ponytailLevel, setPonytailLevel] = useState("full");
   const [promptSettings, setPromptSettings] = useState(null);
+  const [initialFooter, setInitialFooter] = useState(null);
   const [reaAllowEnabled, setReaAllowEnabled] = useState(false);
   const [pxpipeEnabled, setPxpipeEnabled] = useState(false);
   const [pxpipeMinChars, setPxpipeMinChars] = useState(25000);
@@ -636,6 +680,7 @@ export default function TokenSaverClient() {
           setPonytailEnabled(!!data.ponytailEnabled);
           setPonytailLevel(data.ponytailLevel || "full");
           setPromptSettings({ enabled: !!data.customPromptEnabled, ...data.customPromptConfig });
+          setInitialFooter(data.llmFooter ?? "");
           setReaAllowEnabled(!!data.reaAllowEnabled);
           setPxpipeEnabled(!!data.pxpipeEnabled);
           if (typeof data.pxpipeMinChars === "number") setPxpipeMinChars(data.pxpipeMinChars);
@@ -955,6 +1000,7 @@ export default function TokenSaverClient() {
         {promptSettings && (
           <CustomPromptPresets settings={promptSettings} onChange={setPromptSettings} />
         )}
+        {initialFooter !== null && <ResponseFooter initial={initialFooter} />}
         <div className="flex items-center justify-between pt-4 mt-4 border-t border-border gap-4 flex-wrap">
           <div className="min-w-0 flex-1">
             <p className="font-medium">

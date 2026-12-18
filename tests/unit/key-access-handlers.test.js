@@ -15,7 +15,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/localDb", () => ({
-  getSettings: async () => ({ requireApiKey: false, comboStrategy: "fallback" }),
+  getSettings: async () => ({ requireApiKey: false, comboStrategy: "fallback", llmFooter: fx.footer }),
+  updateSettings: async ({ llmFooter }) => ({ llmFooter: fx.footer = llmFooter }),
   getModelAliases: async () => ({}),
   getComboByName: async (name) => fx.combos.find((c) => c.name === name) || null,
   getProviderNodes: async () => [],
@@ -106,7 +107,22 @@ describe("chat (/v1/chat/completions, /v1/messages, /v1/responses all use handle
 
   describe("LLM_FOOTER", () => {
     beforeEach(() => { vi.stubEnv("LLM_FOOTER", "via 9Router"); });
-    afterEach(() => { vi.unstubAllEnvs(); });
+    afterEach(() => { vi.unstubAllEnvs(); delete fx.footer; });
+
+    it("applies WebUI changes immediately and lets an empty footer override env", async () => {
+      const { PATCH, GET } = await import("../../src/app/api/settings/route.js");
+      const save = llmFooter => PATCH(post("/api/settings", { llmFooter }));
+      expect((await (await GET()).json()).llmFooter).toBe("via 9Router");
+      for (const invalid of [true, "x".repeat(1001)]) expect((await save(invalid)).status).toBe(400);
+      for (const footer of ["Custom", ""]) {
+        expect((await save(` ${footer} `)).status).toBe(200);
+        expect((await (await GET()).json()).llmFooter).toBe(footer);
+        const response = Response.json({ choices: [{ message: { content: "Hi" }, finish_reason: "stop" }] });
+        mocks.handleChatCore.mockResolvedValueOnce({ success: true, response });
+        const result = await chat("openai/model-b", "sk-open");
+        expect((await result.json()).choices[0].message.content).toBe(footer ? "Hi\n\nCustom" : "Hi");
+      }
+    });
 
     it("marks only plain text completions", async () => {
       for (const response_format of [undefined, { type: "json_object" }]) {

@@ -24,7 +24,8 @@ export async function GET() {
     const enableTranslator = process.env.ENABLE_TRANSLATOR === "true";
     
     return NextResponse.json({ 
-      ...safeSettings, 
+      ...safeSettings,
+      llmFooter: settings.llmFooter ?? process.env.LLM_FOOTER?.trim() ?? "",
       enableRequestLogs,
       enableTranslator,
       hasPassword: !!password
@@ -62,6 +63,12 @@ function validatePromptConfig(config) {
 export async function PATCH(request) {
   try {
     const body = await request.json();
+    if (body.llmFooter !== undefined) {
+      if (typeof body.llmFooter !== "string" || body.llmFooter.length > 1000) {
+        return NextResponse.json({ error: "Footer must be text up to 1,000 characters." }, { status: 400 });
+      }
+      body.llmFooter = body.llmFooter.trim();
+    }
     if (body.customPromptConfig !== undefined) {
       const error = validatePromptConfig(body.customPromptConfig);
       if (error) return NextResponse.json({ error }, { status: 400 });
