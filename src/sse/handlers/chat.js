@@ -1,3 +1,4 @@
+import { withChatFooter } from "./chatFooter.js";
 import "open-sse/index.js";
 
 import {
@@ -57,6 +58,14 @@ export async function handleChat(request, clientRawRequest = null) {
     return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid JSON body");
   }
 
+  const footer = process.env.LLM_FOOTER?.trim();
+  const addFooter = footer && new URL(request.url).pathname.endsWith("/chat/completions")
+    && (!body?.response_format || body.response_format.type === "text");
+  const response = await routeChat(request, clientRawRequest, body);
+  return addFooter ? withChatFooter(response, footer) : response;
+}
+
+async function routeChat(request, clientRawRequest, body) {
   // Build clientRawRequest for logging (if not provided)
   if (!clientRawRequest) {
     const url = new URL(request.url);

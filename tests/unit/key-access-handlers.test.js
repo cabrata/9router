@@ -1,7 +1,7 @@
 // Per-API-key access control: every /v1 handler type is wired to the gate, the
 // gate runs before any credential lookup, and a restricted key calling an allowed
 // combo keeps combo failover (real combo.js).
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const fx = vi.hoisted(() => ({
   combos: [
@@ -103,6 +103,33 @@ const chat = (model, k) => handleChat(post("/v1/chat/completions", { model, stre
 
 describe("chat (/v1/chat/completions, /v1/messages, /v1/responses all use handleChat)", () => {
   beforeEach(() => mocks.getProviderCredentials.mockResolvedValue({ connectionId: "conn", connectionName: "mock" }));
+
+  describe("LLM_FOOTER", () => {
+    beforeEach(() => { vi.stubEnv("LLM_FOOTER", "via 9Router"); });
+    afterEach(() => { vi.unstubAllEnvs(); });
+
+    it("marks only plain text completions", async () => {
+      for (const response_format of [undefined, { type: "json_object" }]) {
+        const choices = [
+          { index: 0, message: { content: "{}" }, finish_reason: "stop" },
+          { index: 1, message: { content: "tool", tool_calls: [{}] }, finish_reason: "tool_calls" },
+        ];
+        mocks.handleChatCore.mockResolvedValueOnce({ success: true, response: Response.json({ choices }) });
+        const body = { model: "openai/model-b", messages: [{ role: "user", content: "hi" }], response_format };
+        const res = await handleChat(post("/v1/chat/completions", body, "sk-open"));
+        if (!response_format) choices[0].message.content += "\n\nvia 9Router";
+        expect(await res.json()).toEqual({ choices });
+      }
+    });
+
+    it("appends once at stop across SSE chunks and preserves DONE", async () => {
+      const stop = 'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n';
+      const response = sse([ROLE, CONTENT("hi"), stop.slice(0, 10), stop.slice(10), DONE]);
+      mocks.handleChatCore.mockResolvedValueOnce({ success: true, response });
+      const result = await chat("openai/model-b", "sk-open");
+      expect(await result.text()).toBe(ROLE + CONTENT("hi") + stop.replace("{}", JSON.stringify({ content: "\n\nvia 9Router" })) + DONE);
+    });
+  });
 
   it("unrestricted key reaches the provider for the combo and models", async () => {
     for (const m of ["Main", "openai/model-b"]) {
