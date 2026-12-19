@@ -58,7 +58,7 @@ function ResponseFooter({ initial }) {
     <form onSubmit={save} aria-labelledby="footer-label" className="pt-4 mt-4 border-t border-border space-y-2">
       <label id="footer-label" htmlFor="llm-footer" className="font-medium">Response footer</label>
       <p id="footer-help" className="text-sm text-text-muted">
-        Added to text replies from /v1/chat/completions, including streams. Clear and save to disable.
+        Sent as a separate event only when streaming /v1/chat/completions. Clear and save to disable.
       </p>
       <textarea id="llm-footer" name="llmFooter" aria-describedby="footer-help" className={PROMPT_FIELD}
         ref={field} rows={3} maxLength={1000} placeholder="Powered by {model_used} | {token_used} tokens" value={value} disabled={saving}

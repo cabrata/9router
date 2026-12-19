@@ -109,6 +109,22 @@ describe("chat (/v1/chat/completions, /v1/messages, /v1/responses all use handle
     beforeEach(() => { vi.stubEnv("LLM_FOOTER", "via 9Router"); });
     afterEach(() => { vi.unstubAllEnvs(); delete fx.footer; });
 
+    it("removes old watermarks from assistant history before dispatch, not user text", async () => {
+      fx.footer = "---\n{model_used} | {token_used} tok | {response_time_ms}ms";
+      const stamp = "\n\n---\nmodel-a | 123 tok | 456ms";
+      const messages = [
+        { role: "system", content: "Keep" + stamp },
+        { role: "assistant", content: "Answer" + stamp.repeat(2) },
+        { role: "assistant", content: [{ type: "text", text: "Part" }, { type: "text", text: stamp }] },
+        { role: "user", content: "Quote" + stamp },
+      ];
+      await handleChat(post("/v1/chat/completions", { model: "openai/model-b", messages }, "sk-open"));
+      const { body, clientRawRequest } = mocks.handleChatCore.mock.calls[0][0];
+      expect(body.messages).toEqual([messages[0], { role: "assistant", content: "Answer" },
+        { role: "assistant", content: [{ type: "text", text: "Part" }] }, messages[3]]);
+      expect(clientRawRequest.body.messages).toEqual(body.messages);
+    });
+
     it("applies WebUI changes immediately and lets an empty footer override env", async () => {
       const { PATCH, GET } = await import("../../src/app/api/settings/route.js");
       const save = llmFooter => PATCH(post("/api/settings", { llmFooter }));
@@ -117,14 +133,22 @@ describe("chat (/v1/chat/completions, /v1/messages, /v1/responses all use handle
       for (const footer of ["Custom", ""]) {
         expect((await save(` ${footer} `)).status).toBe(200);
         expect((await (await GET()).json()).llmFooter).toBe(footer);
-        const response = Response.json({ choices: [{ message: { content: "Hi" }, finish_reason: "stop" }] });
+        const response = sse([CONTENT("Hi"), 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n', DONE]);
         mocks.handleChatCore.mockResolvedValueOnce({ success: true, response });
         const result = await chat("openai/model-b", "sk-open");
-        expect((await result.json()).choices[0].message.content).toBe(footer ? "Hi\n\nCustom" : "Hi");
+        expect((await result.text()).includes("Custom")).toBe(Boolean(footer));
       }
     });
 
-    it("marks only plain text completions", async () => {
+    it("does not add an event when stream is false even if the upstream returns SSE", async () => {
+      const raw = CONTENT("Hi") + 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n' + DONE;
+      mocks.handleChatCore.mockResolvedValueOnce({ success: true, response: sse([raw]) });
+      const body = { model: "openai/model-b", stream: false, messages: [{ role: "user", content: "Hi" }] };
+      const result = await handleChat(post("/v1/chat/completions", body, "sk-open"));
+      expect(await result.text()).toBe(raw);
+    });
+
+    it("never marks non-streaming completions", async () => {
       for (const response_format of [undefined, { type: "json_object" }]) {
         const choices = [
           { index: 0, message: { content: "{}" }, finish_reason: "stop" },
@@ -133,7 +157,6 @@ describe("chat (/v1/chat/completions, /v1/messages, /v1/responses all use handle
         mocks.handleChatCore.mockResolvedValueOnce({ success: true, response: Response.json({ choices }) });
         const body = { model: "openai/model-b", messages: [{ role: "user", content: "hi" }], response_format };
         const res = await handleChat(post("/v1/chat/completions", body, "sk-open"));
-        if (!response_format) choices[0].message.content += "\n\nvia 9Router";
         expect(await res.json()).toEqual({ choices });
       }
     });

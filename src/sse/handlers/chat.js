@@ -1,4 +1,4 @@
-import { withChatFooter } from "./chatFooter.js";
+import { cleanFooterHistory, withChatFooter } from "./chatFooter.js";
 import "open-sse/index.js";
 
 import {
@@ -60,7 +60,9 @@ export async function handleChat(request, clientRawRequest = null) {
 
   const settings = await getSettings();
   const footer = (settings.llmFooter ?? process.env.LLM_FOOTER)?.trim();
-  const addFooter = footer && new URL(request.url).pathname.endsWith("/chat/completions")
+  cleanFooterHistory(body?.messages, footer, body?.model);
+  cleanFooterHistory(body?.input, footer, body?.model);
+  const addFooter = footer && body?.stream === true && new URL(request.url).pathname.endsWith("/chat/completions")
     && (!body?.response_format || body.response_format.type === "text");
   const started = Date.now();
   const response = await routeChat(request, clientRawRequest, body, settings);
