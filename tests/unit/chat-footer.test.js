@@ -11,7 +11,15 @@ async function stream(parts, reason = "stop") {
     .map(line => JSON.parse(line.slice(6)).choices[0].delta.content).join("");
 }
 
+const session = "by Example :v · model-a · 1.0s · 14484 Token Total On This Session";
+const bar = "─".repeat(76);
+
 it.each([
+  [`Hi! ${bar} ${session} ${bar}`, "Hi!"],
+  [`Hi!\n${bar}\n${session}`, "Hi!"],
+  [`Hi!\n\n---\n_${session}_`, "Hi!"],
+  [`Hi!\n${bar}\nby an author`, `Hi!\n${bar}\nby an author`],
+  [`Hi!\n${bar}\n${session}\nMore`, `Hi!\n${bar}\n${session}\nMore`],
   ["Answer\n\n---\n**Powered by Example**", "Answer"],
   ["Answer\r\n\r\n_Didukung oleh Example_\r\n", "Answer"],
   ["Answer\n\nMy API", "Answer"],

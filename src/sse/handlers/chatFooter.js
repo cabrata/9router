@@ -7,6 +7,22 @@ const decoration = /^[ \t>*_~`#|[\-–—:\uFE0F\p{Extended_Pictographic}]*/u;
 function splitFooter(content, footer, final) {
   const tail = content.slice(-1536);
   const trimmed = tail.trimEnd();
+  // Rendered rules can be Unicode bars or Markdown. A bare "by" is not attribution evidence.
+  const body = trimmed.replace(/[─━]+$/, "").trimEnd();
+  const boundary = Math.max(body.lastIndexOf("\n"), body.lastIndexOf("─"), body.lastIndexOf("━"));
+  const credit = body.slice(boundary + 1).replace(decoration, "").toLowerCase();
+  const session = /^by\s+[^·]+·[^·]+·/.test(credit) && /\btokens? total on this session[\s*_`~.]*$/.test(credit);
+  const candidate = !final && ("by ".startsWith(credit) || credit.startsWith("by "));
+  if (boundary >= 0 && (session || candidate)) {
+    const prefix = body.slice(0, boundary + 1).trimEnd();
+    const head = prefix.replace(/(?:[─━]+|\n[-*_]{3,})$/, "").trimEnd();
+    const cut = content.length - tail.length + head.length;
+    return [content.slice(0, cut), content.slice(cut)];
+  }
+  if (!final && body.length < trimmed.length) {
+    const cut = content.length - tail.length + body.length;
+    return [content.slice(0, cut), content.slice(cut)];
+  }
   let pos = trimmed.lastIndexOf("\n");
   const line = trimmed.slice(pos + 1).replace(decoration, "").toLowerCase();
   const match = labels.some(label => line.startsWith(label + " ") || line.startsWith(label + ":"));
