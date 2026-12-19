@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { footerExamples, renderFooter } from "@/shared/footerTemplate";
 import { createPortal } from "react-dom";
 import { Card, Button, Input, Modal, Select, Toggle, ConfirmModal } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
@@ -15,6 +16,19 @@ const EMPTY_PRESET = { name: "", system: "", pairs: [] };
 const PROMPT_FIELD = "w-full rounded-lg border border-border bg-transparent p-2.5 text-sm focus:border-primary focus:outline-none";
 
 function ResponseFooter({ initial }) {
+  const field = useRef(null);
+  function insert(key) {
+    const input = field.current;
+    const token = `{${key}}`;
+    if (input.value.length + token.length - (input.selectionEnd - input.selectionStart) > input.maxLength) {
+      setStatus("Footer cannot exceed 1,000 characters.");
+      return;
+    }
+    input.setRangeText(token, input.selectionStart, input.selectionEnd, "end");
+    setValue(input.value);
+    setStatus("");
+    input.focus();
+  }
   const [value, setValue] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
@@ -47,8 +61,24 @@ function ResponseFooter({ initial }) {
         Added to text replies from /v1/chat/completions, including streams. Clear and save to disable.
       </p>
       <textarea id="llm-footer" name="llmFooter" aria-describedby="footer-help" className={PROMPT_FIELD}
-        rows={3} maxLength={1000} placeholder="Powered by 9Router" value={value} disabled={saving}
+        ref={field} rows={3} maxLength={1000} placeholder="Powered by {model_used} | {token_used} tokens" value={value} disabled={saving}
         onChange={event => { setValue(event.target.value); setStatus(""); }} />
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-text-muted">Insert:</span>
+        {Object.keys(footerExamples).map(key => (
+          <button key={key} type="button" disabled={saving} onClick={() => insert(key)}
+            className="rounded-md border border-border px-2 py-1 font-mono text-xs hover:border-primary focus-visible:outline-primary">
+            {`{${key}}`}
+          </button>
+        ))}
+      </div>
+      <p className="text-xs text-text-muted">Token counts may be estimated. Missing values display as N/A.</p>
+      {value.trim() && (
+        <div className="rounded-lg bg-surface-2 p-3 text-sm">
+          <p className="mb-1 text-xs text-text-muted">Preview with sample data</p>
+          <p className="whitespace-pre-wrap break-words">{renderFooter(value.trim(), footerExamples)}</p>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" size="sm" loading={saving}>Save footer</Button>
         <span role="status" className="text-sm">{status}</span>

@@ -62,8 +62,9 @@ export async function handleChat(request, clientRawRequest = null) {
   const footer = (settings.llmFooter ?? process.env.LLM_FOOTER)?.trim();
   const addFooter = footer && new URL(request.url).pathname.endsWith("/chat/completions")
     && (!body?.response_format || body.response_format.type === "text");
+  const started = Date.now();
   const response = await routeChat(request, clientRawRequest, body, settings);
-  return addFooter ? withChatFooter(response, footer) : response;
+  return addFooter ? withChatFooter(response, footer, body.model, started) : response;
 }
 
 async function routeChat(request, clientRawRequest, body, settings) {
