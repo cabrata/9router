@@ -59,11 +59,56 @@ it("uses late SSE usage before DONE without changing event order", async () => {
   const raw = frames.map(f => `data: ${JSON.stringify(f)}\n\n`).join("") + "data: [DONE]\n\n";
   const response = new Response(raw, { headers: { "Content-Type": "text/event-stream" } });
   const result = await withChatFooter(response, "{model_used}: {token_used} tokens", "alias");
-  expect(await result.text()).toBe(raw.replace('"delta":{}', '"delta":{"content":"\\n\\nactual: 12 tokens"}'));
+  const chunks = (await result.text()).split("\n\n");
+  const event = JSON.parse(chunks[1].slice(6));
+  expect(event.id).toMatch(/^chatcmpl-footer-\d+$/);
+  expect(event.object).toBe("chat.completion.chunk");
+  expect(event.choices).toEqual([{ index: 0, delta: { content: "\n\nactual: 12 tokens" }, finish_reason: null }]);
+  chunks.splice(1, 1);
+  expect(chunks.join("\n\n")).toBe(raw);
 });
 
 it("uses requested model and marks unavailable counts", async () => {
   const response = Response.json({ choices: [{ message: { content: "Hi" }, finish_reason: "stop" }] });
   const result = await withChatFooter(response, "{model_used} {token_used}", "requested");
   expect((await result.json()).choices[0].message.content).toBe("Hi\n\nrequested N/A");
+});
+
+it.each(["before", "after", "without", "combined"])("filters footer events %s stop", async order => {
+  const frame = (id, content, finish_reason = null) => ({
+    id, object: "chat.completion.chunk", created: 1797679144,
+    choices: [{ index: 0, delta: { content }, finish_reason }],
+  });
+  const id = "chatcmpl-footer-1797679144049";
+  const stop = frame("chatcmpl-original", "", "stop");
+  const events = [
+    frame("chatcmpl-original", "Hello"),
+    ...(order === "after" ? [stop] : []),
+    frame(id, ""),
+    frame(id, "Arbitrary upstream signature", order === "combined" ? "stop" : null),
+    ...(order === "before" ? [stop] : []),
+    { choices: [], usage: { total_tokens: 42 } },
+  ];
+  const raw = events.map(event => `data: ${JSON.stringify(event)}\n\n`).join("") + "data: [DONE]\n\n";
+  const response = new Response(raw, { headers: { "Content-Type": "text/event-stream" } });
+  const result = await (await withChatFooter(response, "Mine {token_used}")).text();
+  expect(result).not.toContain(id);
+  expect(result.match(/chatcmpl-footer-/g)).toHaveLength(1);
+  expect(result.indexOf("Mine 42")).toBeLessThan(result.indexOf('"finish_reason":"stop"'));
+  expect(result).not.toContain("Arbitrary");
+  expect(result.match(/Mine 42/g)).toHaveLength(1);
+  expect(result.match(/"finish_reason":"stop"/g)).toHaveLength(1);
+  expect(result).toContain('"total_tokens":42');
+  expect(result.endsWith("data: [DONE]\n\n")).toBe(true);
+});
+
+it("keeps the last word ahead of the standalone footer even when it arrives with stop", async () => {
+  const data = { id: "chatcmpl-answer", choices: [{ index: 0, delta: { content: "Last word" }, finish_reason: "stop" }] };
+  const response = new Response(`data: ${JSON.stringify(data)}\n\ndata: [DONE]\n\n`, { headers: { "Content-Type": "text/event-stream" } });
+  const raw = await (await withChatFooter(response, "Mine")).text();
+  const [text, footer, stop] = raw.split("\n\n").slice(0, 3).map(line => JSON.parse(line.slice(6)));
+  expect(text.id).toBe(data.id);
+  expect(text.choices[0].delta.content).toBe("Last word");
+  expect(footer.choices[0].delta.content).toBe("\n\nMine");
+  expect(stop.choices[0]).toEqual({ index: 0, delta: {}, finish_reason: "stop" });
 });

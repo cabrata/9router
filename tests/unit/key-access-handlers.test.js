@@ -143,7 +143,10 @@ describe("chat (/v1/chat/completions, /v1/messages, /v1/responses all use handle
       const response = sse([ROLE, CONTENT("hi"), stop.slice(0, 10), stop.slice(10), DONE]);
       mocks.handleChatCore.mockResolvedValueOnce({ success: true, response });
       const result = await chat("openai/model-b", "sk-open");
-      expect(await result.text()).toBe(ROLE + CONTENT("hi") + stop.replace("{}", JSON.stringify({ content: "\n\nvia 9Router" })) + DONE);
+      const raw = await result.text();
+      expect(raw.startsWith(ROLE + CONTENT("hi") + 'data: {"id":"chatcmpl-footer-')).toBe(true);
+      expect(raw.endsWith(stop + DONE)).toBe(true);
+      expect(raw).toContain(JSON.stringify({ content: "\n\nvia 9Router" }));
     });
   });
 

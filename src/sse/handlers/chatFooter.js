@@ -68,7 +68,7 @@ export async function withChatFooter(response, footer, model, started = Date.now
   const tails = new Map();
   const blocked = new Set();
 
-  function append(data) {
+  function append(data, footers) {
     if (!Array.isArray(data?.choices)) return false;
     let changed = false;
     for (const choice of data.choices) {
@@ -88,7 +88,10 @@ export async function withChatFooter(response, footer, model, started = Date.now
         output = head;
       } else if (choice.finish_reason === "stop" && !blocked.has(index)) {
         const rendered = format();
-        output = splitFooter(content, rendered, true)[0] + `\n\n${rendered}`;
+        output = splitFooter(content, rendered, true)[0];
+        const suffix = `\n\n${rendered}`;
+        if (footers) footers.push({ index, delta: { content: suffix }, finish_reason: null });
+        else output += suffix;
         blocked.add(index);
       }
       if (output === (part?.content ?? "")) continue;
@@ -121,18 +124,69 @@ export async function withChatFooter(response, footer, model, started = Date.now
   // OpenAI can send usage in a separate event after finish_reason.
   const needsUsage = /\{(?:token_used|input_tokens|output_tokens|cached_tokens)\}/.test(footer);
   const held = [];
+  function emit(data, line) {
+    const footers = [];
+    const changed = append(data, footers);
+    if (!footers.length) return changed ? `data: ${JSON.stringify(data)}` : line;
+
+    // A stop chunk can carry the last word. Send it under the original ID first.
+    const last = [];
+    for (const choice of data.choices) {
+      if (choice.finish_reason === "stop" && choice.delta?.content) {
+        last.push({ index: choice.index ?? 0, delta: { content: choice.delta.content }, finish_reason: null });
+        delete choice.delta.content;
+      }
+    }
+    const now = Date.now();
+    const frame = chunk => `data: ${JSON.stringify(chunk)}\n\n`;
+    const object = "chat.completion.chunk";
+    return (last.length ? frame({ ...original, object, choices: last }) : "")
+      + frame({ id: `chatcmpl-footer-${now}`, object, created: Math.floor(now / 1000), choices: footers })
+      + `data: ${JSON.stringify(data)}`;
+  }
+
   function release() {
-    return held.splice(0).map(({ data, line }) =>
-      (append(data) ? `data: ${JSON.stringify(data)}` : line) + "\n"
-    ).join("");
+    return held.splice(0).map(({ data, line }) => emit(data, line) + "\n").join("");
+  }
+
+  const marked = new Map();
+  const finished = new Set();
+  let original = {};
+
+  function finishMarked() {
+    const choices = [];
+    for (const [index, reason] of marked) {
+      if (!finished.has(index) && text.has(index) && !blocked.has(index)) {
+        choices.push({ index, delta: {}, finish_reason: reason });
+      }
+    }
+    marked.clear();
+    if (!choices.length) return "";
+    const data = { ...original, object: "chat.completion.chunk", choices };
+    return emit(data, `data: ${JSON.stringify(data)}`) + "\n\n";
   }
 
   function rewrite(line) {
     const payload = line.startsWith("data:") ? line.slice(5).trim() : "";
-    if (payload === "[DONE]") return release() + drain() + line;
+    if (payload === "[DONE]") return release() + finishMarked() + drain() + line;
     let data;
     if (payload) {
       try { data = JSON.parse(payload); } catch { return release() + line; }
+      if (typeof data?.id === "string" && data.id.startsWith("chatcmpl-footer-") && Array.isArray(data.choices)) {
+        for (const choice of data.choices) {
+          const index = choice?.index ?? 0;
+          marked.set(index, choice?.finish_reason || marked.get(index) || "stop");
+        }
+        if (!data.usage) return null;
+        data = { ...original, object: "chat.completion.chunk", choices: [], usage: data.usage };
+        line = `data: ${JSON.stringify(data)}`;
+      }
+      if (Array.isArray(data?.choices) && data.choices.length) {
+        if (data.id) original = { id: data.id, model: data.model, created: data.created };
+        for (const choice of data.choices) {
+          if (choice?.finish_reason) finished.add(choice.index ?? 0);
+        }
+      }
       collect(data);
     }
     if (held.length || (needsUsage && Array.isArray(data?.choices) && data.choices.some(c => c?.finish_reason === "stop"))) {
@@ -143,7 +197,7 @@ export async function withChatFooter(response, footer, model, started = Date.now
       held.push({ data, line });
       return "";
     }
-    return append(data) ? `data: ${JSON.stringify(data)}` : line;
+    return emit(data, line);
   }
 
   let pending = "";
@@ -154,12 +208,13 @@ export async function withChatFooter(response, footer, model, started = Date.now
         pending = lines.pop();
         for (const line of lines) {
           const output = rewrite(line);
-          if (!held.length) controller.enqueue(output + "\n");
+          if (output !== null && !held.length) controller.enqueue(output + "\n");
         }
       },
       flush(controller) {
-        if (pending) controller.enqueue(rewrite(pending));
+        if (pending) controller.enqueue(rewrite(pending) ?? "");
         if (held.length) controller.enqueue(release());
+        if (marked.size) controller.enqueue(finishMarked());
         if (tails.size) controller.enqueue(drain());
       },
     }))
