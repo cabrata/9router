@@ -64,7 +64,9 @@ describe("apiKeys access columns: upgrade from the previous schema", () => {
       note: null, limit: null, expiresAt: null,
     });
     expect(await db.validateApiKey("sk-legacy-one")).toBe(false);
-    expect(fs.readdirSync(path.join(tempDir, "db", "backups")).some((d) => d.startsWith("schema-3-to-4"))).toBe(true);
+    const { SCHEMA_VERSION } = await import("@/lib/db/schema.js");
+    const backups = fs.readdirSync(path.join(tempDir, "db", "backups"));
+    expect(backups.some((d) => d.startsWith(`schema-3-to-${SCHEMA_VERSION}`))).toBe(true);
   });
 
   it("adds the columns, keeps every row, and reads every existing key as unrestricted", async () => {
