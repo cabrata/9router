@@ -42,6 +42,7 @@ import {
   registerGoogleAiPlanSession,
   getGoogleAiPlanSessionStatus,
   clearGoogleAiPlanSession,
+  completeGoogleAiPlanSession,
   startXiaomiMimoProxy,
   stopXiaomiMimoProxy,
   registerXiaomiMimoSession,
@@ -506,6 +507,21 @@ export async function POST(request, { params }) {
           return NextResponse.json({ error: "ML.AI login expired or does not match this browser. Start again." }, { status: 400 });
         }
         codeVerifier = verifier;
+      }
+
+      if (provider === "google-ai-plan") {
+        if (!state || !getGoogleAiPlanSessionStatus(state)) {
+          return NextResponse.json({ error: "Google AI Ultra sign-in expired. Start sign-in again." }, { status: 400 });
+        }
+        if (typeof code !== "string" || !code.trim()) {
+          return NextResponse.json({ error: "No authorization code received" }, { status: 400 });
+        }
+        const session = await completeGoogleAiPlanSession(state, code.trim());
+        stopGoogleAiPlanProxy();
+        return NextResponse.json({
+          success: true,
+          connection: { id: session.connectionId, provider, email: session.email },
+        });
       }
 
       // Xiaomi MiMo: no token exchange needed — the callback already decrypted the sk.

@@ -36,7 +36,8 @@ const addRow = (summary, row) => {
  *   activity - event: activity, provider ids with a request in flight
  */
 export async function GET(request) {
-  const { searchParams } = new URL(request.url);
+  const signal = request?.signal;
+  const searchParams = new URL(request?.url || "http://localhost").searchParams;
   const periodParam = searchParams.get("period") || "today";
   const encoder = new TextEncoder();
   const state = {
@@ -48,12 +49,14 @@ export async function GET(request) {
   };
 
   const enqueue = (payload) => {
+    if (state.closed) return;
     state.controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
   };
 
   const cleanup = () => {
     if (state.closed) return;
     state.closed = true;
+    signal?.removeEventListener("abort", onAbort);
     statsEmitter.off("update", pushSummary);
     statsEmitter.off("pending", pushEvents);
     statsEmitter.off("live", onLive);
@@ -61,7 +64,14 @@ export async function GET(request) {
     clearInterval(state.keepalive);
   };
 
+  const onAbort = () => {
+    if (state.closed) return;
+    cleanup();
+    state.controller.close();
+  };
+
   const fail = (error) => {
+    if (state.closed) return;
     cleanup();
     state.controller.error(error);
   };
@@ -79,6 +89,7 @@ export async function GET(request) {
     if (state.closed) return;
     try {
       const stats = await getUsageStats();
+      if (state.closed) return;
       state.summary = await getRealtimeSummary(state.period);
       enqueue({
         type: "stats",
@@ -129,6 +140,9 @@ export async function GET(request) {
     new ReadableStream({
       async start(controller) {
         state.controller = controller;
+        // Next.js can signal a disconnect without calling the stream's cancel().
+        if (signal?.aborted) return onAbort();
+        signal?.addEventListener("abort", onAbort, { once: true });
         // The small activity frame must not wait for batched usage totals.
         statsEmitter.on("activity", sendActivity);
         sendActivity();
