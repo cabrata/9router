@@ -39,7 +39,7 @@ const {
 const { matchPattern } = await import("../../open-sse/providers/pricing.js");
 const { getCapabilitiesForModel } = await import("../../open-sse/providers/capabilities.js");
 const { getThinkingLevels } = await import("../../open-sse/providers/thinkingLevels.js");
-const { buildModelsList, resetOpencodeModelsCache } = await import(
+const { GET, buildModelsList, resetOpencodeModelsCache } = await import(
   "../../src/app/api/v1/models/route.js"
 );
 
@@ -95,6 +95,43 @@ describe("issue #6201: /v1/models hot-path and opencode caching", () => {
     expect(getThinkingLevels("claude", "claude-haiku-5-5", caps)).toEqual(
       getThinkingLevels("claude", "claude-haiku-5-5"),
     );
+  });
+
+  it("bounds cold discovery, shares pending catalogs and isolates credential changes", async () => {
+    disabledDb.getDisabledModels.mockResolvedValue({ opencode: ["*"] });
+    const accounts = ["east", "west"].map(prefix => ({
+      id: prefix, provider: `openai-compatible-${prefix}`, apiKey: "first",
+      providerSpecificData: { prefix, baseUrl: `https://${prefix}.test/v1` },
+    }));
+    db.getProviderConnections.mockResolvedValue(accounts);
+    const gate = Promise.withResolvers();
+    const fetchMock = vi.fn(async (url, options) => {
+      if (url.includes("west")) await gate.promise;
+      return Response.json({ data: [{ id: options.headers.Authorization.split(" ")[1] }] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const list = async () => {
+      const res = await GET(new Request("http://localhost/v1/models"));
+      expect(res.status).toBe(200);
+      return (await res.json()).data.map(m => m.id);
+    };
+    try {
+      const start = performance.now();
+      const [first, second] = await Promise.all([list(), list()]);
+      expect(performance.now() - start).toBeLessThan(1000);
+      expect(first).toContain("east/first");
+      expect(second).toEqual(first);
+      gate.resolve();
+      await new Promise(resolve => setImmediate(resolve));
+      expect(await list()).toContain("west/first");
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      accounts[0].apiKey = "second";
+      expect(await list()).toContain("east/second");
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      gate.resolve();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("caches opencode live models across requests and passes an abort timeout", async () => {

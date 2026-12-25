@@ -304,6 +304,26 @@ function inferKindFromUnknownModelId(modelId) {
   return LLM_KIND;
 }
 
+const compatibleCatalogs = new Map();
+
+function compatibleCatalog(account) {
+  const { provider, id, apiKey, providerSpecificData: { baseUrl } } = account;
+  let entry = compatibleCatalogs.get(provider);
+  if (!entry || entry.id !== id || entry.apiKey !== apiKey || entry.baseUrl !== baseUrl) {
+    entry = { id, apiKey, baseUrl, models: [], expiresAt: 0 };
+    compatibleCatalogs.set(provider, entry);
+  }
+  if (!entry.pending && entry.expiresAt <= Date.now()) {
+    entry.pending = fetchCompatibleModels(account).then(models => {
+      entry.models = models;
+      entry.expiresAt = Date.now() + (models.length ? 60_000 : 10_000);
+      entry.pending = null;
+      return models;
+    });
+  }
+  return entry.models.length ? entry.models : entry.pending || entry.models;
+}
+
 async function fetchCompatibleModels(connection) {
   if (!connection?.apiKey) return [];
 
@@ -486,18 +506,54 @@ export async function buildModelsList(kindFilter, options = {}) {
     }
   }
 
-  // Prime OpenAI-compatible capabilities before combos are aggregated. These
-  // providers often publish token limits only from their live /models endpoint.
-  // Without this pass, a generic model such as srbyte/auto falls back to 200k
-  // and adding it to a 1M combo incorrectly shrinks the combo window.
+  // Include no-auth free providers (e.g. opencode) so their models are exposed in /v1/models
+  for (const [id, provider] of Object.entries(FREE_PROVIDERS || {})) {
+    if (provider?.noAuth && !activeConnectionByProvider.has(id)) {
+      activeConnectionByProvider.set(id, {
+        id: "noauth",
+        provider: id,
+        isActive: true,
+      });
+    }
+  }
+
+  // Share one wait budget across providers. Late compatible results warm the next request.
   const compatibleModelsByProvider = new Map();
-  for (const [providerId, conn] of activeConnectionByProvider.entries()) {
-    if (skipDynamicFetch || (!isOpenAICompatibleProvider(providerId) && !isAnthropicCompatibleProvider(providerId))) continue;
-    const account = selectCatalogAccount(connections.filter((c) =>
-      c.provider === providerId && c.apiKey && c.providerSpecificData?.baseUrl
-    ));
-    const liveModels = await fetchCompatibleModels(account);
-    compatibleModelsByProvider.set(providerId, liveModels);
+  for (const id of compatibleCatalogs.keys()) {
+    if (!activeConnectionByProvider.has(id)) compatibleCatalogs.delete(id);
+  }
+  if (!skipDynamicFetch) {
+    let timer;
+    const deadline = new Promise(resolve => { timer = setTimeout(resolve, 300); });
+    await Promise.all(Array.from(activeConnectionByProvider, async ([providerId, conn]) => {
+      const alias = PROVIDER_ID_TO_ALIAS[providerId] || providerId;
+      const prefix = (conn.providerSpecificData?.prefix || getProviderAlias(providerId) || alias).trim();
+      if ([providerId, alias, prefix].some(isProviderDisabled)) return;
+      if (isOpenAICompatibleProvider(providerId) || isAnthropicCompatibleProvider(providerId)) {
+        const account = selectCatalogAccount(connections.filter(c =>
+          c.provider === providerId && c.apiKey && c.providerSpecificData?.baseUrl
+        ));
+        if (!account) return;
+        const models = await Promise.race([compatibleCatalog(account), deadline]);
+        if (models) compatibleModelsByProvider.set(providerId, models);
+        return;
+      }
+      const resolver = LIVE_MODEL_RESOLVERS[providerId];
+      if (!resolver || savedModels[providerId]?.length || conn.providerSpecificData?.enabledModels?.length ||
+          !providerMatchesKinds(providerId, kindFilter) || (globalThis.__routerModelSync && supportsLiveCatalog(conn))) return;
+      try {
+        const live = await Promise.race([resolver(conn), deadline]);
+        if (live?.models?.length) savedModels[providerId] = live.models;
+      } catch (err) {
+        console.warn("Live model fetch failed for", providerId, err?.message);
+      }
+    }));
+    clearTimeout(timer);
+  }
+
+  // Register compatible limits before aggregating combo context windows.
+  for (const [providerId, liveModels] of compatibleModelsByProvider) {
+    const conn = activeConnectionByProvider.get(providerId);
     const outputAlias = (conn?.providerSpecificData?.prefix || getProviderAlias(providerId) || providerId).trim();
     for (const model of liveModels) {
       const modelId = model?.id || model?.name || model?.model;
@@ -510,17 +566,6 @@ export async function buildModelsList(kindFilter, options = {}) {
   for (const model of customModels) {
     if (model?.providerAlias && model?.id && model?.caps) {
       registerCustomModelCapabilities(model.providerAlias, model.id, model.caps);
-    }
-  }
-
-  // Include no-auth free providers (e.g. opencode) so their models are exposed in /v1/models
-  for (const [id, provider] of Object.entries(FREE_PROVIDERS || {})) {
-    if (provider?.noAuth && !activeConnectionByProvider.has(id)) {
-      activeConnectionByProvider.set(id, {
-        id: "noauth",
-        provider: id,
-        isActive: true,
-      });
     }
   }
 
@@ -639,34 +684,21 @@ export async function buildModelsList(kindFilter, options = {}) {
         rawModelIds = compatibleModels.map((model) => model.id || model.name || model.model);
       }
 
-      // Config-driven live catalog override (e.g. Kiro returns dynamic
-      // -thinking/-agentic variants per account). On failure, fall back to
-      // whatever rawModelIds already holds.
-      // The scheduler owns initial discovery and retries for active accounts.
-      const scheduled = globalThis.__routerModelSync && supportsLiveCatalog(conn);
-      const liveResolver = scheduled ? null : LIVE_MODEL_RESOLVERS[providerId];
-      const saved = savedModels[providerId];
-      if ((saved?.length || liveResolver) && !hasExplicitEnabledModels) {
-        try {
-          const live = saved?.length ? { models: saved } : await liveResolver(conn);
-          if (live?.models?.length) {
-            rawModelIds = live.models.map((m) => m.id);
-            liveModelKindById = new Map(
-              live.models
-                .filter((m) => m?.id)
-                .map((m) => {
-                  // Live catalogs often omit `type`. Keep a known non-LLM
-                  // static classification (e.g. oc/jev-1.13-free is
-                  // systemone-only) instead of treating every live id as chat.
-                  const staticKind = staticModelKindById.get(m.id);
-                  return [m.id, staticKind && staticKind !== LLM_KIND ? staticKind : modelKind(m)];
-                })
-            );
-            liveById = new Map(live.models.map((m) => [m.id, m]));
-          }
-        } catch (err) {
-          console.log(`Live model fetch failed for ${providerId}: ${err?.message || err}`);
-        }
+      const liveModels = savedModels[providerId];
+      if (liveModels?.length && !hasExplicitEnabledModels) {
+        rawModelIds = liveModels.map((m) => m.id);
+        liveModelKindById = new Map(
+          liveModels
+            .filter((m) => m?.id)
+            .map((m) => {
+              // Live catalogs often omit `type`. Keep a known non-LLM
+              // static classification (e.g. oc/jev-1.13-free is
+              // systemone-only) instead of treating every live id as chat.
+              const staticKind = staticModelKindById.get(m.id);
+              return [m.id, staticKind && staticKind !== LLM_KIND ? staticKind : modelKind(m)];
+            })
+        );
+        liveById = new Map(liveModels.map((m) => [m.id, m]));
       }
 
       const modelIds = rawModelIds
