@@ -1027,6 +1027,7 @@ export function parseOpenAIModelCapabilities(model) {
     model.max_context_length ??
     model.max_model_len ??
     model.max_input_tokens ??
+    model.context ??
     model.limit?.context
   );
 
@@ -1034,27 +1035,25 @@ export function parseOpenAIModelCapabilities(model) {
     model.max_output_tokens ??
     model.maxOutputTokens ??
     model.maxOutput ??
+    model.max_completion_tokens ??
     model.maximum_output_tokens ??
     model.max_tokens ??
     model.maxTokens ??
     model.limit?.output
   );
 
-  const vision = Boolean(
-    model.vision ||
-    model.attachment ||
-    model.modalities?.input?.includes?.("image") ||
-    model.capabilities?.vision ||
-    model.isVL ||
-    model.supports_vision
-  );
+  const inputs = model.input_modalities ?? model.architecture?.input_modalities ?? model.modalities?.input;
+  const vision = [model.vision, model.capabilities?.vision, model.capabilities?.image_input,
+    model.isVL, model.supports_vision, model.attachment,
+    ...(Array.isArray(inputs) ? [inputs.includes("image")] : [])].find(value => typeof value === "boolean");
+  const rawLevels = model.thinking_levels ?? model.thinkingLevels;
+  const levels = Array.isArray(rawLevels)
+    ? [...new Set(rawLevels.filter(value => typeof value === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(value)))].slice(0, 32)
+    : [];
 
-  const reasoning = Boolean(
-    model.capabilities?.reasoning ||
-    model.isReasoning ||
-    model.reasoning ||
-    model.supports_reasoning
-  );
+  const reasoning = [model.reasoning, model.capabilities?.reasoning, model.isReasoning,
+    model.supports_reasoning, ...(levels.length ? [levels.some(level => level !== "none")] : [])]
+    .find(value => typeof value === "boolean");
 
   const tools = (model.supports_tools !== undefined || model.tools !== undefined || model.capabilities?.tools !== undefined)
     ? Boolean(model.supports_tools ?? model.tools ?? model.capabilities?.tools)
@@ -1063,8 +1062,9 @@ export function parseOpenAIModelCapabilities(model) {
   const caps = {};
   if (Number.isFinite(ctx) && ctx > 0) caps.contextWindow = Math.floor(ctx);
   if (Number.isFinite(out) && out > 0) caps.maxOutput = Math.floor(out);
-  if (vision) caps.vision = true;
-  if (reasoning) caps.reasoning = true;
+  if (vision !== undefined) caps.vision = vision;
+  if (reasoning !== undefined) caps.reasoning = reasoning;
+  if (levels.length) caps.thinkingLevels = levels;
   if (tools !== undefined) caps.tools = tools;
 
   return Object.keys(caps).length > 0 ? caps : null;
@@ -1200,6 +1200,7 @@ function refine(base, catalogProvider, model, provider) {
     if (custom.maxOutput > 0) result.maxOutput = custom.maxOutput;
     if (custom.vision) result.vision = true;
     if (custom.reasoning) result.reasoning = true;
+    if (custom.thinkingLevels) result.thinkingLevels = custom.thinkingLevels;
     if (custom.tools !== undefined) result.tools = custom.tools;
   }
 

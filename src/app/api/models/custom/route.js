@@ -14,6 +14,10 @@ function sanitizeCaps(caps) {
   }
   if (typeof caps.search === "boolean") clean.search = caps.search;
   if (typeof caps.tools === "boolean") clean.tools = caps.tools;
+  if (Array.isArray(caps.thinkingLevels)) {
+    const levels = [...new Set(caps.thinkingLevels.filter(value => typeof value === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(value)))].slice(0, 32);
+    if (levels.length) clean.thinkingLevels = levels;
+  }
   const ctx = Number(
     caps.contextWindow ??
     caps.contextLength ??

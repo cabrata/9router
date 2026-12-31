@@ -23,7 +23,7 @@ import { resolveCommandCodeModels } from "open-sse/services/commandcodeModels.js
 import { resolveMiniMaxModels } from "open-sse/services/minimaxModels.js";
 import { resolveCodeBuddyModels } from "open-sse/services/codebuddyModels.js";
 import { installCodeBuddyMetadataSource } from "open-sse/providers/codebuddyMetadataOverride.js";
-import { getCapabilitiesForModel } from "open-sse/providers/capabilities.js";
+import { getCapabilitiesForModel, parseOpenAIModelCapabilities } from "open-sse/providers/capabilities.js";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
 import codexProvider from "open-sse/providers/registry/codex.js";
 
@@ -43,17 +43,18 @@ export const withModelCapabilities = (provider, models) => {
     const id = model?.id || model?.slug || model?.model;
     if (!id) return model;
 
+    const upstream = parseOpenAIModelCapabilities(model) || {};
     const caps = getCapabilitiesForModel(provider, id);
-    const levels = getThinkingLevels(provider, id);
+    const levels = model.thinking_levels ?? upstream.thinkingLevels ?? getThinkingLevels(provider, id);
 
     return {
       ...model,
-      contextLength: model.contextLength ?? caps.contextWindow,
-      // MiniMax advertises its own output limit per model; without it the
-      // generic rule hides the value the catalogue reports.
-      ...(provider === "minimax" ? { maxOutputTokens: model.maxOutputTokens ?? caps.maxOutput } : {}),
-      isVL: model.isVL ?? caps.vision,
-      isReasoning: model.isReasoning ?? caps.reasoning,
+      contextLength: model.contextLength ?? upstream.contextWindow ?? caps.contextWindow,
+      ...(provider === "minimax" || upstream.maxOutput != null
+        ? { maxOutputTokens: model.maxOutputTokens ?? upstream.maxOutput ?? caps.maxOutput }
+        : {}),
+      isVL: model.isVL ?? upstream.vision ?? caps.vision,
+      isReasoning: model.isReasoning ?? upstream.reasoning ?? caps.reasoning,
       ...(Array.isArray(levels) && levels.length > 0 ? { thinking_levels: levels } : {}),
     };
   });
