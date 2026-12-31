@@ -187,7 +187,7 @@ function PerchPlanSetup({ onDone }) {
 PerchPlanSetup.propTypes = {
   onDone: PropTypes.func,
 };
-export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, onClose, oauthMeta, idcConfig, reconnectConnectionId }) {
+export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, onClose, idcConfig, reconnectConnectionId }) {
   const [step, setStep] = useState("waiting"); // waiting | input | success | error
   const [authData, setAuthData] = useState(null);
   const [callbackUrl, setCallbackUrl] = useState("");
@@ -256,7 +256,6 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
           // Zed: thread the login attempt's system_id so the stored
           // connection keeps the id sent to zed.dev (see register-session).
           ...(authData.systemId ? { systemId: authData.systemId } : {}),
-          ...(oauthMeta ? { meta: oauthMeta } : {}),
           ...(reconnectConnectionId ? { reconnectConnectionId } : {}),
         }),
       });
@@ -270,7 +269,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
       setError(err.message);
       setStep("error");
     }
-  }, [authData, provider, oauthMeta, reconnectConnectionId]);
+  }, [authData, provider, reconnectConnectionId]);
 
   const completeXaiManualCode = useCallback(async (code) => {
     if (!authData?.state) return;
@@ -571,9 +570,6 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
       // Build authorize URL first to get codeVerifier/state for codex server-side mode
       const authorizeUrl = new URL(`/api/oauth/${provider}/authorize`, window.location.origin);
       authorizeUrl.searchParams.set("redirect_uri", redirectUri);
-      if (oauthMeta) {
-        Object.entries(oauthMeta).forEach(([k, v]) => { if (v) authorizeUrl.searchParams.set(k, v); });
-      }
       const res = await fetch(authorizeUrl.toString());
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
@@ -1435,8 +1431,6 @@ OAuthModal.propTypes = {
   providerInfo: PropTypes.shape({ name: PropTypes.string }),
   onSuccess: PropTypes.func,
   onClose: PropTypes.func.isRequired,
-  /** Extra metadata passed to /authorize and /exchange (e.g. gitlab clientId/baseUrl) */
-  oauthMeta: PropTypes.object,
   /** Optional Kiro IDC config for AWS IAM Identity Center device flow */
   idcConfig: PropTypes.shape({
     startUrl: PropTypes.string,

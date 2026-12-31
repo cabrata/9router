@@ -3,12 +3,15 @@ import { getApiKeys, createApiKey } from "@/lib/localDb";
 import { getConsistentMachineId } from "@/shared/utils/machineId";
 import { getApiKeyPeriodUsage, normalizeApiKeyLimits, normalizeApiKeyMetadata } from "@/lib/db/repos/apiKeysRepo.js";
 import { getApiKeyMonitoring } from "@/lib/db/repos/requestLogsRepo.js";
+import { requireDashboardApiAccess } from "@/dashboardGuard";
 import { keyLimitStatus } from "@/shared/utils/keyLimits.js";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/keys - List API keys
-export async function GET() {
+export async function GET(request) {
+  const denied = await requireDashboardApiAccess(request);
+  if (denied) return denied;
   try {
     const keys = await getApiKeys();
     await Promise.all(keys.map(async (key) => {
@@ -29,6 +32,8 @@ export async function GET() {
 
 // POST /api/keys - Create new API key
 export async function POST(request) {
+  const denied = await requireDashboardApiAccess(request);
+  if (denied) return denied;
   try {
     const body = await request.json();
     if (body?.name === undefined) {

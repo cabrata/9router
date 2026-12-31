@@ -3,9 +3,12 @@ import { deleteApiKey, getApiKeyById, updateApiKey } from "@/lib/localDb";
 import { ENDPOINT_KINDS } from "@/lib/requestLog.js";
 import { validateKeyAccessInput } from "@/shared/utils/keyAccess.js";
 import { normalizeApiKeyLimits, normalizeApiKeyMetadata } from "@/lib/db/repos/apiKeysRepo.js";
+import { requireDashboardApiAccess } from "@/dashboardGuard";
 
 // GET /api/keys/[id] - Get single key
 export async function GET(request, { params }) {
+  const denied = await requireDashboardApiAccess(request);
+  if (denied) return denied;
   try {
     const { id } = await params;
     const key = await getApiKeyById(id);
@@ -21,6 +24,8 @@ export async function GET(request, { params }) {
 
 // PUT /api/keys/[id] - Update key
 export async function PUT(request, { params }) {
+  const denied = await requireDashboardApiAccess(request);
+  if (denied) return denied;
   try {
     const { id } = await params;
     const body = await request.json();
@@ -66,6 +71,8 @@ export async function PUT(request, { params }) {
 
 // DELETE /api/keys/[id] - Delete API key
 export async function DELETE(request, { params }) {
+  const denied = await requireDashboardApiAccess(request);
+  if (denied) return denied;
   try {
     const { id } = await params;
 

@@ -52,16 +52,28 @@ function startBackgroundTokenRefreshFromCustomServer() {
     });
 }
 
-// Trust forwarded IPs only from known TCP peers, then stamp headers for Next.
+// Strip framework control headers before Next.js sees HTTP or upgrade requests.
+function sanitizeRequest(req) {
+  const { headers } = req;
+  delete headers["x-prerender-revalidate"];
+  delete headers["x-prerender-revalidate-if-generated"];
+  delete headers["x-middleware-subrequest"];
+
+  const socketIp = normalizeIp(req.socket?.remoteAddress || "");
+  const peerTrusted = trustedProxies.has(socketIp);
+  // Trust forwarded IPs only from known TCP peers, then stamp headers for Next.
+  const viaProxy = peerTrusted && !!(headers["x-forwarded-for"] || headers["x-real-ip"]);
+  if (!peerTrusted || viaProxy) delete headers["x-9r-cli-token"];
+  return { socketIp, viaProxy };
+}
 http.createServer = (...args) => {
   const handler = args.find((a) => typeof a === "function");
   const rest = args.filter((a) => typeof a !== "function");
   if (!handler) return origCreate(...args);
   const wrapped = (req, res) => {
-    const socketIp = req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : "";
+    const { socketIp, viaProxy } = sanitizeRequest(req);
     const xff = req.headers["x-forwarded-for"];
     const xRealIp = req.headers["x-real-ip"];
-    const viaProxy = trustedProxies.has(normalizeIp(socketIp)) && !!(xff || xRealIp);
     const proxyIp = typeof xRealIp === "string" ? xRealIp.trim()
       : typeof xff === "string" ? xff.split(",")[0].trim() : "";
     const ip = viaProxy && isIP(proxyIp) ? normalizeIp(proxyIp) : socketIp;
@@ -82,6 +94,7 @@ http.createServer = (...args) => {
   // JBR 25 sends h2c upgrades that the HTTP/1.1 server would otherwise close.
   server.emit = function (event, ...eventArgs) {
     const [req, socket, head] = eventArgs;
+    if (event === "upgrade") sanitizeRequest(req);
     if (event !== "upgrade" || String(req.headers.upgrade || "").toLowerCase() !== "h2c") {
       return origEmit.call(this, event, ...eventArgs);
     }
